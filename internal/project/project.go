@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 )
 
 var (
@@ -20,9 +21,12 @@ var designSystem = []string{"DESIGN.md", "design.css"}
 
 const stateDir = ".hunsu"
 
+// 폴더 하나는 프로세스 하나만 맡으므로(Claim) 프로세스 안의 잠금으로 hunsu 의 쓰기끼리 겹치지 않게 한다.
+// 외부 에이전트가 파일을 직접 쓰는 것은 막지 못한다.
 type Project struct {
 	dir  string
 	root *os.Root
+	mu   sync.Mutex
 }
 
 type Listing struct {
@@ -112,6 +116,12 @@ func (p *Project) Read(name string) ([]byte, error) {
 }
 
 func (p *Project) Write(name string, data []byte) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.write(name, data)
+}
+
+func (p *Project) write(name string, data []byte) error {
 	if err := p.editableFile(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -131,6 +141,8 @@ func Tag(data []byte) string {
 
 // WriteIf 는 파일 내용이 아직 tag 일 때만 쓴다. hunsu 를 거치지 않는 외부 에이전트의 변경을 덮어쓰지 않게 한다.
 func (p *Project) WriteIf(name string, data []byte, tag string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	current, err := p.Read(name)
 	if errors.Is(err, fs.ErrNotExist) || err == nil && Tag(current) != tag {
 		return ErrChanged
@@ -138,7 +150,7 @@ func (p *Project) WriteIf(name string, data []byte, tag string) error {
 	if err != nil {
 		return err
 	}
-	return p.Write(name, data)
+	return p.write(name, data)
 }
 
 func (p *Project) Create(name string) error {
@@ -154,6 +166,8 @@ func (p *Project) Create(name string) error {
 }
 
 func (p *Project) Remove(name string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	if err := p.editableFile(name); err != nil {
 		return err
 	}
