@@ -133,7 +133,7 @@ func TestTimeline_Restore(t *testing.T) {
 		{"그 버전 뒤에 생긴 페이지는 지운다", nil, []files{{"a.html": "1"}}, files{"a.html": "1", "b.html": "새 페이지"}, 1, files{"a.html": "1"}, nil},
 		{"없는 버전은 복원하지 않는다", nil, []files{{"a.html": "1"}}, files{"a.html": "2"}, 7, files{"a.html": "2"}, history.ErrNoVersion},
 		{"버전이 100개여도 가장 오래된 버전으로 돌아간다", nil, manyStates(100), files{"a.html": "지금"}, 1, files{"a.html": "0"}, nil},
-		{"썸네일을 찍는 동안 바뀐 파일까지 그 버전으로 돌아간다",&camera{during: files{"a.html": "찍는 동안 고침"}}, []files{{"a.html": "1"}}, files{"a.html": "2"}, 1, files{"a.html": "찍는 동안 고침"}, nil},
+		{"썸네일을 찍는 동안 바뀐 파일까지 그 버전으로 돌아간다", &camera{during: files{"a.html": "찍는 동안 고침"}}, []files{{"a.html": "1"}}, files{"a.html": "2"}, 1, files{"a.html": "찍는 동안 고침"}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
