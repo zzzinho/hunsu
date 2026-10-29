@@ -104,8 +104,8 @@ func (p *Project) List() (Listing, error) {
 			listing.Pages = append(listing.Pages, e.Name())
 		}
 	}
-	listing.Assets, err = p.assets()
-	return listing, err
+	listing.Assets = p.assets()
+	return listing, nil
 }
 
 func (p *Project) Read(name string) ([]byte, error) {
