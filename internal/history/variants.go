@@ -54,12 +54,29 @@ func (v *Variants) Pages(id int) ([]string, error) {
 }
 
 // FS 는 안 id 의 파일이다. 렌더해서 비교할 때 쓴다.
+// 안에는 디자인 파일만 있으므로 없는 파일(에셋)은 디자인 폴더에서 준다.
 func (v *Variants) FS(id int) (fs.FS, error) {
 	dir := path.Join(variantsDir, strconv.Itoa(id))
 	if _, err := v.state.Stat(dir); err != nil {
 		return nil, ErrNoVariant
 	}
-	return fs.Sub(v.state.FS(), dir)
+	top, err := fs.Sub(v.state.FS(), dir)
+	if err != nil {
+		return nil, err
+	}
+	return overlay{top: top, base: v.project.FS()}, nil
+}
+
+type overlay struct {
+	top, base fs.FS
+}
+
+func (o overlay) Open(name string) (fs.File, error) {
+	f, err := o.top.Open(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return o.base.Open(name)
+	}
+	return f, err
 }
 
 // Apply 는 디자인 파일을 안 id 로 바꾼다. 안 속의 디자인 파일이 아닌 파일은 무시한다.

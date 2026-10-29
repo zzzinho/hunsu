@@ -2,6 +2,7 @@ package history_test
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -12,10 +13,10 @@ import (
 	"hunsu/internal/project/projecttest"
 )
 
-// newVariants 는 디자인 파일이 a.html("원본") 하나인 폴더에서 비교안 복사본 prepared 개를 만든다.
+// newVariants 는 디자인 파일이 a.html("원본") 하나이고 에셋이 하나 있는 폴더에서 비교안 복사본 prepared 개를 만든다.
 func newVariants(t *testing.T, prepared int) (*project.Project, *history.Variants, []string) {
 	t.Helper()
-	p, _ := projecttest.New(t, map[string]string{"a.html": "원본"})
+	p, _ := projecttest.New(t, map[string]string{"a.html": "원본", "assets/logo.png": "logo"})
 	v, err := history.NewVariants(p)
 	must(t, err)
 	dirs, err := v.Prepare(prepared)
@@ -130,6 +131,34 @@ func TestVariants_Apply(t *testing.T) {
 			err := v.Apply(tt.id)
 			if got := folderFiles(t, p.Dir()); !errors.Is(err, tt.wantErr) || !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("Apply(%d) 후 파일 = %v, error = %v; want %v, %v", tt.id, got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestVariants_FS(t *testing.T) {
+	tests := []struct {
+		name    string
+		id      int
+		path    string
+		want    string
+		wantErr error
+	}{
+		{"안의 파일을 준다", 1, "a.html", "안 1", nil},
+		{"안에 없는 파일은 디자인 폴더에서 준다", 1, "assets/logo.png", "logo", nil},
+		{"없는 안은 없다고 알린다", 2, "a.html", "", history.ErrNoVariant},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, v, dirs := newVariants(t, 1)
+			writeAll(t, dirs[0], files{"a.html": "안 1"})
+			fsys, err := v.FS(tt.id)
+			var got []byte
+			if err == nil {
+				got, err = fs.ReadFile(fsys, tt.path)
+			}
+			if string(got) != tt.want || !errors.Is(err, tt.wantErr) {
+				t.Errorf("FS(%d) 의 %s = %q, %v; want %q, %v", tt.id, tt.path, got, err, tt.want, tt.wantErr)
 			}
 		})
 	}
