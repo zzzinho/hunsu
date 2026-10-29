@@ -1,7 +1,7 @@
 import { followAction, listReaction, modeOf, openFile, pageFileName, reactionTo, watchList } from './view.mjs';
 import { DEFAULT_SIZES, keyDelta, resize, togglePanel } from './layout.mjs';
 import { frameBox, zoomBy, zoomStep, zoomText } from './zoom.mjs';
-import { elapsedText, parseSSE, stepText, variantsText } from './chat.mjs';
+import { NEW_RUN, elapsedText, parseSSE, readEvent } from './chat.mjs';
 import { createFrameTools } from './frame.mjs';
 import { keyAction } from './keys.mjs';
 import { replaceText } from './textedit.mjs';
@@ -414,9 +414,7 @@ async function sendPrompt(prompt) {
   const count = Number(promptForm.elements.variants.value);
   addMessage('user', count > 1 ? t('variants.request', { prompt, count }) : prompt);
   const progress = addProgress();
-  const steps = {};
-  let created = null;
-  let ended = false;
+  let run = NEW_RUN;
   try {
     const res = await request(count > 1 ? '/api/chat/variants' : '/api/chat', {
       method: 'POST',
@@ -425,25 +423,20 @@ async function sendPrompt(prompt) {
       signal: running.signal,
     });
     for await (const event of streamEvents(res)) {
-      if (event.variant) {
-        steps[event.variant] = stepText(event, t) ?? steps[event.variant];
-        progress.show(variantsText(steps, t));
-      } else if (event.kind === 'reply') addMessage('assistant', event.text);
-      else if (event.kind === 'created') created ??= event.file;
-      else {
-        progress.show(stepText(event, t));
-        ended ||= event.kind === 'end';
-      }
+      const read = readEvent(run, event, t);
+      run = read.run;
+      if (read.reply) addMessage('assistant', read.reply);
+      progress.show(read.step);
     }
     progress.finish();
   } catch (error) {
     progress.finish(error.name === 'AbortError' ? t('message.canceled') : t('message.error', { message: error.message }));
   } finally {
     setRunning(null);
-    if (created) await open(created);
+    if (run.created) await open(run.created);
     else await openExisting();
   }
-  if (count > 1 && ended) {
+  if (count > 1 && run.ended) {
     const item = addMessage('progress', t('variants.made', { count }));
     const reopen = document.createElement('button');
     reopen.type = 'button';
