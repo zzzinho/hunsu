@@ -35,11 +35,17 @@ func TestListen(t *testing.T) {
 		{"다른 폴더가 기억해 둔 포트는 건너뛴다", "a", map[string]int{"b": 0}, nil, 0, result{1, map[string]int{"b": 0, "a": 1}, false}},
 		{"다른 프로그램이 쓰는 포트는 건너뛴다", "a", nil, []int{0}, 0, result{1, map[string]int{"a": 1}, false}},
 		{"기억해 둔 포트를 다른 프로그램이 쓰면 다른 포트로 옮기지 않고 실패한다", "a", map[string]int{"a": 0}, []int{0}, 0, result{0, map[string]int{"a": 0}, true}},
+		{"기억해 둔 경로가 심볼릭 링크여도 같은 폴더면 그 포트를 쓴다", "a", map[string]int{"a-link": 2}, nil, 0, result{2, map[string]int{"a-link": 2}, false}},
+		{"심볼릭 링크로 처음 연 폴더는 실제 경로로 기억한다", "a-link", nil, nil, 0, result{0, map[string]int{"a": 0}, false}},
+		{"없어진 폴더의 포트는 새 폴더가 다시 쓴다", "a", map[string]int{"gone": 0}, nil, 0, result{0, map[string]int{"a": 0}, false}},
 		{"여러 폴더를 동시에 처음 열어도 기록이 깨지지 않는다", "a", map[string]int{"a": 0}, nil, 20, result{0, map[string]int{"a": 0}, false}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			base := folders(t, "a", "b")
+			if err := os.Symlink(filepath.Join(base, "a"), filepath.Join(base, "a-link")); err != nil {
+				t.Fatal(err)
+			}
 			first := freePorts(t, 3+tt.rivals)
 			registry := filepath.Join(t.TempDir(), "hunsu", "ports.json")
 			if tt.assigned != nil {
