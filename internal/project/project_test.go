@@ -142,6 +142,27 @@ func TestProject_Read(t *testing.T) {
 	}
 }
 
+func TestProject_CheckPage(t *testing.T) {
+	p := newProject(t, "page.html", "design.css", outsideLink)
+	tests := []struct {
+		name    string
+		path    string
+		wantErr error
+	}{
+		{"루트 폴더의 html 파일은 페이지다", "page.html", nil},
+		{"페이지가 아닌 편집 대상 파일은 페이지가 아니다", "design.css", project.ErrNotPage},
+		{"없는 파일은 페이지가 아니다", "none.html", project.ErrNotPage},
+		{"심볼릭 링크는 페이지가 아니다", outsideLink, project.ErrNotPage},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := p.CheckPage(tt.path); !errors.Is(err, tt.wantErr) {
+				t.Errorf("CheckPage(%q) error = %v, want %v", tt.path, err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestProject_Write(t *testing.T) {
 	tests := []struct {
 		name    string

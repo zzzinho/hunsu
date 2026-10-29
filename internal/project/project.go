@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 var (
 	ErrNotEditable = errors.New("not an editable file")
 	ErrChanged     = errors.New("the file changed since it was read")
+	ErrNotPage     = errors.New("not a page")
 )
 
 var designSystem = []string{"DESIGN.md", "design.css"}
@@ -106,6 +108,14 @@ func (p *Project) List() (Listing, error) {
 	}
 	listing.Assets = p.assets()
 	return listing, nil
+}
+
+// CheckPage 는 name 이 List 에 나오는 페이지인지 확인한다. 아니면 ErrNotPage 다.
+func (p *Project) CheckPage(name string) error {
+	if !isPage(name) || p.editableFile(name) != nil {
+		return fmt.Errorf("%s is %w", name, ErrNotPage)
+	}
+	return nil
 }
 
 func (p *Project) Read(name string) ([]byte, error) {

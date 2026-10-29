@@ -123,7 +123,7 @@ func TestTools(t *testing.T) {
 			"image:a.html@390 / a.html, 390px wide"},
 		{"screenshot 은 없는 페이지를 찍지 않는다",
 			func(f *fixture) string { return f.call("screenshot", `{"page":"none.html"}`) },
-			"error: none.html is not a page. Pick one of get_context's pages"},
+			"error: none.html is not a page"},
 		{"Chrome 이 없으면 screenshot 도구를 내놓지 않는다",
 			func(f *fixture) string {
 				svc, err := chat.New(f.project, idleProvider{}, chat.Options{})
@@ -146,7 +146,7 @@ func TestTools(t *testing.T) {
 			"screenshot"},
 		{"없는 페이지는 열지 않는다",
 			func(f *fixture) string { return f.call("open_page", `{"page":"none.html"}`) },
-			"error: none.html is not a page. Pick one of get_context's pages"},
+			"error: none.html is not a page"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"hunsu/internal/export"
+	"hunsu/internal/project"
 	"hunsu/internal/project/projecttest"
 )
 
@@ -42,7 +43,7 @@ func TestHTML(t *testing.T) {
 			"a.html", `<img src="assets/none.png">`, nil},
 		{"페이지가 아니면 내보내지 않는다",
 			map[string]string{"design.css": "p{}"},
-			"design.css", "", export.ErrNotPage},
+			"design.css", "", project.ErrNotPage},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

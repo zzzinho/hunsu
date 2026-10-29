@@ -8,7 +8,6 @@ import (
 	"mime"
 	"net/http"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -67,12 +66,8 @@ func (s *Server) screenshot(ctx context.Context, page string, requested int) ([]
 	if err != nil {
 		return nil, err
 	}
-	listing, err := s.project.List()
-	if err != nil {
+	if err := s.project.CheckPage(page); err != nil {
 		return nil, err
-	}
-	if !slices.Contains(listing.Pages, page) {
-		return nil, export.ErrNotPage
 	}
 	ctx, cancel := context.WithTimeout(ctx, exportTimeout)
 	defer cancel()

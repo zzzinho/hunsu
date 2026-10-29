@@ -60,7 +60,7 @@ func screenshot(ctx context.Context, p *project.Project, renderer Renderer, args
 	if err != nil {
 		return mcp.Result{}, err
 	}
-	if err := requirePage(p, in.Page); err != nil {
+	if err := p.CheckPage(in.Page); err != nil {
 		return mcp.Result{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, shotTimeout)
