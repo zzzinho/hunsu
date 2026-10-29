@@ -27,6 +27,7 @@ var errorStatus = []struct {
 	{render.ErrWidth, http.StatusBadRequest, "width"},
 	{export.ErrNoRenderer, http.StatusNotImplemented, "no-chrome"},
 	{errBadID, http.StatusBadRequest, "bad-id"},
+	{errBadJSON, http.StatusBadRequest, "bad-json"},
 	{fs.ErrNotExist, http.StatusNotFound, "not-found"},
 	{fs.ErrExist, http.StatusConflict, "exists"},
 	{chat.ErrEmptyPrompt, http.StatusBadRequest, "empty-prompt"},

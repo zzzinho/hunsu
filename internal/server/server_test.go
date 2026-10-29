@@ -230,24 +230,27 @@ func TestServer_UIState(t *testing.T) {
 	tests := []struct {
 		name       string
 		origin     string
+		body       string
 		wantStatus int
 		wantPage   string
+		wantBody   string
 	}{
-		{"hunsu 화면이 알린 화면 상태를 기억한다", "http://example.com", 204, "a.html"},
-		{"다른 웹사이트가 보낸 화면 상태는 거부한다", "http://evil.test", 403, ""},
-		{"출처가 없는 요청도 거부한다", "", 403, ""},
+		{"hunsu 화면이 알린 화면 상태를 기억한다", "http://example.com", `{"page":"a.html"}`, 204, "a.html", ""},
+		{"다른 웹사이트가 보낸 화면 상태는 거부한다", "http://evil.test", `{"page":"a.html"}`, 403, "", ""},
+		{"출처가 없는 요청도 거부한다", "", `{"page":"a.html"}`, 403, "", ""},
+		{"화면 상태를 읽을 수 없으면 코드와 함께 거부한다", "http://example.com", `{`, 400, "", `"code":"bad-json"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h, _, hub := newServer(t)
-			req := httptest.NewRequest("POST", "/api/ui", strings.NewReader(`{"page":"a.html"}`))
+			req := httptest.NewRequest("POST", "/api/ui", strings.NewReader(tt.body))
 			if tt.origin != "" {
 				req.Header.Set("Origin", tt.origin)
 			}
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
-			if rec.Code != tt.wantStatus || hub.Current().Page != tt.wantPage {
-				t.Errorf("상태 = %d, 기억한 페이지 = %q; want %d, %q", rec.Code, hub.Current().Page, tt.wantStatus, tt.wantPage)
+			if rec.Code != tt.wantStatus || hub.Current().Page != tt.wantPage || !strings.Contains(rec.Body.String(), tt.wantBody) {
+				t.Errorf("상태 = %d %q, 기억한 페이지 = %q; want %d, %q 포함, %q", rec.Code, rec.Body, hub.Current().Page, tt.wantStatus, tt.wantBody, tt.wantPage)
 			}
 		})
 	}

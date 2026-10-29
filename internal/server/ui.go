@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"hunsu/internal/ui"
@@ -15,7 +16,7 @@ func (s *Server) updateUI(w http.ResponseWriter, r *http.Request) {
 	}
 	var state ui.State
 	if err := json.NewDecoder(r.Body).Decode(&state); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeError(w, fmt.Errorf("%w: %v", errBadJSON, err))
 		return
 	}
 	s.hub.Update(state)
