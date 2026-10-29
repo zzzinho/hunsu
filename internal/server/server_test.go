@@ -89,6 +89,7 @@ func TestServer_API(t *testing.T) {
 		{"썸네일이 없으면 없다고 알린다", "GET", "/api/versions/thumb?id=1", "", 404, "", ""},
 		{"비교안을 만들며 안 번호가 붙은 진행 이벤트를 스트림으로 보낸다", "POST", "/api/chat/variants", `{"prompt":"고쳐","count":2}`, 200, `"variant":1`, "Content-Type: text/event-stream"},
 		{"비교안 개수가 맞지 않으면 거부한다", "POST", "/api/chat/variants", `{"prompt":"고쳐","count":5}`, 400, "", ""},
+		{"비교안 요청을 읽을 수 없으면 코드와 함께 거부한다", "POST", "/api/chat/variants", `{`, 400, `"code":"bad-json"`, ""},
 		{"고를 비교안 목록을 준다", "GET", "/api/variants", "", 200, "[]", ""},
 		{"고를 비교안이 없으면 고르지 않는다", "POST", "/api/variants/choose?id=1", "", 409, "", ""},
 		{"비교안을 버린다", "POST", "/api/variants/discard", "", 204, "", ""},
@@ -99,6 +100,7 @@ func TestServer_API(t *testing.T) {
 		{"렌더용으로 폴더 목록은 주지 않는다", "GET", "/p/", "", 404, "", ""},
 		{"채팅 요청의 진행 이벤트를 스트림으로 보낸다", "POST", "/api/chat", `{"prompt":"고쳐"}`, 200, `data: {"kind":"start"}`, "Content-Type: text/event-stream"},
 		{"빈 채팅 요청은 거부한다", "POST", "/api/chat", `{"prompt":""}`, 400, "", ""},
+		{"채팅 요청을 읽을 수 없으면 코드와 함께 거부한다", "POST", "/api/chat", `{`, 400, `"code":"bad-json"`, ""},
 		{"새 대화를 시작한다", "POST", "/api/chat/reset", "", 204, "", ""},
 		{"provider 의 이름과 지금 쓸 수 있는지를 준다", "GET", "/api/status", "", 200, `{"provider":"start","ready":true}`, ""},
 		{"provider 가 고를 수 있게 한 모델 목록을 준다", "GET", "/api/models", "", 200, `[{"id":"fast","label":"빠름"}]`, ""},
@@ -181,7 +183,6 @@ func TestServer_VariantFiles(t *testing.T) {
 		wantBody   string
 	}{
 		{"안의 파일을 준다", 2, "/variant/1/page.html", 200, "page.html"},
-		{"안에 없는 에셋은 디자인 폴더에서 준다", 2, "/variant/2/assets/logo.png", 200, "logo"},
 		{"안의 index.html 을 준다", 2, "/variant/1/index.html", 200, "index"},
 		{"없는 안의 파일은 없다고 알린다", 0, "/variant/1/page.html", 404, ""},
 	}

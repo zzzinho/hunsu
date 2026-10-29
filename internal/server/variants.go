@@ -13,7 +13,7 @@ func (s *Server) sendVariants(w http.ResponseWriter, r *http.Request) {
 		chat.Turn
 		Count int `json:"count"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	if err := readJSON(r, &in); err != nil {
 		writeError(w, err)
 		return
 	}

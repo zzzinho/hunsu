@@ -1,7 +1,9 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 )
@@ -18,4 +20,12 @@ func queryID(r *http.Request) (int, error) {
 		return 0, errBadID
 	}
 	return id, nil
+}
+
+// readJSON 은 요청 본문을 v 로 읽는다. 읽을 수 없으면 errBadJSON 이다.
+func readJSON(r *http.Request, v any) error {
+	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+		return fmt.Errorf("%w: %v", errBadJSON, err)
+	}
+	return nil
 }

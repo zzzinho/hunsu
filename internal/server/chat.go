@@ -11,7 +11,7 @@ import (
 
 func (s *Server) sendChat(w http.ResponseWriter, r *http.Request) {
 	var turn chat.Turn
-	if err := json.NewDecoder(r.Body).Decode(&turn); err != nil {
+	if err := readJSON(r, &turn); err != nil {
 		writeError(w, err)
 		return
 	}
