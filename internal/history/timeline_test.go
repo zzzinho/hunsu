@@ -86,6 +86,7 @@ func TestTimeline_Keep(t *testing.T) {
 		{"썸네일을 만들지 못해도 버전은 남긴다", &camera{broken: true}, nil, files{"a.html": "1"}, true, []string{"1:새:a.html:false"}, nil},
 		{"100개를 넘으면 오래된 버전부터 지운다", nil, manyStates(100), files{"a.html": "새"}, true, append([]string{"101:새:a.html:false"}, numberedSummaries(100, 2)...), nil},
 		{"읽을 수 없는 디자인 파일이 있으면 남기지 않는다", nil, nil, files{"a.html": "1", "b.html": unreadable}, false, nil, fs.ErrPermission},
+		{"남기다 실패한 버전은 직전 버전으로 보지 않는다", nil, []files{{"a.html": "1"}, {"a.html": "1", "b.html": unreadable}}, files{"a.html": "1"}, false, []string{"1:1:a.html:false"}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -71,9 +71,11 @@ func (t *Timeline) Keep(note Note, page string) (bool, error) {
 	}
 	id := next(names)
 	dir := path.Join(versionsDir, id)
+	// 반쯤 남긴 버전 폴더가 있으면 그것을 직전 버전으로 보고 비교해, 같은 내용을 다시 남긴다.
+	discard := func(err error) (bool, error) { return false, errors.Join(err, t.state.RemoveAll(dir)) }
 	hash, err := capture(t.project, t.state, path.Join(dir, filesDir))
 	if err != nil {
-		return false, err
+		return discard(err)
 	}
 	if len(names) > 0 {
 		if latest, err := t.meta(names[len(names)-1]); err == nil && latest.Hash == hash {
@@ -90,10 +92,10 @@ func (t *Timeline) Keep(note Note, page string) (bool, error) {
 	}
 	data, err := json.Marshal(v)
 	if err != nil {
-		return false, err
+		return discard(err)
 	}
 	if err := t.state.WriteFile(path.Join(dir, metaFile), data, 0o644); err != nil {
-		return false, err
+		return discard(err)
 	}
 	return true, prune(t.state, versionsDir, append(names, id), keepVersions)
 }
