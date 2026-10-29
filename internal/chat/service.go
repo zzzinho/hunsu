@@ -114,6 +114,10 @@ func (s *Service) Send(ctx context.Context, t Turn, emit func(llm.Event)) error 
 	}
 	defer s.mu.Unlock()
 
+	resume, err := s.session.load()
+	if err != nil {
+		return err
+	}
 	before, err := s.project.List()
 	if err != nil {
 		return err
@@ -130,7 +134,7 @@ func (s *Service) Send(ctx context.Context, t Turn, emit func(llm.Event)) error 
 		Dir:          s.project.Dir(),
 		Prompt:       userPrompt(promptInput{turn: t, edited: edited, design: designUpdate(current, edited, s.seen == nil), assets: before.Assets}),
 		SystemPrompt: systemPrompt(),
-		SessionID:    s.session.load(),
+		SessionID:    resume,
 		Model:        cmp.Or(t.Model, s.defaultModel()),
 		Tools:        s.tools,
 	}
@@ -147,7 +151,7 @@ func (s *Service) Send(ctx context.Context, t Turn, emit func(llm.Event)) error 
 	case sessionID != "":
 		s.seen = fingerprints(s.contents(after))
 		sessionErr = s.session.save(sessionID)
-	case runErr != nil && req.SessionID != "" && ctx.Err() == nil:
+	case runErr != nil && resume != "" && ctx.Err() == nil:
 		// 이어갈 대화를 찾지 못했다(폴더를 다른 컴퓨터로 옮긴 경우 등). 잊지 않으면 새 대화를 시작할 때까지 모든 요청이 실패한다.
 		// 시작하기 전에 취소한 것은 대화와 상관없으므로 잊지 않는다.
 		s.seen = nil

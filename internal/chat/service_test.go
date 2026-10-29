@@ -195,6 +195,9 @@ func cancelled(f *fixture) {
 	f.svc.Send(ctx, chat.Turn{Prompt: "취소"}, discard)
 }
 
+// lockedSession 은 저장한 대화 ID 를 읽을 수 없게 한다.
+func lockedSession(f *fixture) { f.must(os.Chmod(f.project.StatePath("session-"+f.runner.Name()), 0)) }
+
 func edited(name, body string) step {
 	return func(f *fixture) { f.must(f.project.Write(name, []byte(body))) }
 }
@@ -395,6 +398,7 @@ func TestService_Send(t *testing.T) {
 		{"provider 가 실패하면 에러를 돌려준다", nil, nil, does{err: errBoom}, chat.Turn{Prompt: "고쳐"}, (*fixture).events, "start", errBoom},
 		{"빈 요청은 보내지 않는다", nil, nil, does{}, chat.Turn{Prompt: "  "}, (*fixture).events, "", chat.ErrEmptyPrompt},
 		{"요청을 처리하는 동안에는 다른 요청을 받지 않는다", nil, sent("1"), does{}, chat.Turn{Prompt: "2"}, (*fixture).events, "", chat.ErrBusy},
+		{"저장한 대화 ID 를 읽지 못하면 보내지 않는다", []step{sent("1"), lockedSession}, nil, does{}, chat.Turn{Prompt: "2"}, (*fixture).events, "", fs.ErrPermission},
 
 		{"현재 페이지와 요청을 프롬프트로 보낸다", []step{sent("준비")}, nil, does{}, chat.Turn{Page: "a.html", Prompt: "더 크게"}, (*fixture).prompt,
 			"[Current page] a.html\n[Request] 더 크게", nil},
