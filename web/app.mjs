@@ -181,11 +181,14 @@ async function loadModels() {
 }
 
 function closeAll() {
+  if (!editor.isClean() && !confirm(t('confirm.discard'))) return;
   state = { open: null, preview: null };
   editor.setValue('');
+  editor.clearHistory();
   editor.markClean();
   editorTag = null;
   showConflict(null);
+  showDirty();
   openPath.textContent = '';
   frame.removeAttribute('src');
   watch();
