@@ -409,9 +409,15 @@ async function* streamEvents(res) {
 }
 
 async function sendPrompt(prompt) {
-  if (!editor.isClean()) await save();
-  const count = Number(promptForm.elements.variants.value);
   setRunning(new AbortController());
+  try {
+    if (!editor.isClean()) await save();
+  } catch (error) {
+    setRunning(null);
+    throw error;
+  }
+  promptInput.value = '';
+  const count = Number(promptForm.elements.variants.value);
   addMessage('user', count > 1 ? t('variants.request', { prompt, count }) : prompt);
   const progress = addProgress();
   const steps = {};
@@ -711,7 +717,6 @@ promptForm.onsubmit = (event) => {
   if (running) return running.abort();
   const prompt = promptInput.value.trim();
   if (!prompt) return;
-  promptInput.value = '';
   sendPrompt(prompt);
 };
 promptInput.onkeydown = (event) => {
