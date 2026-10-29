@@ -43,7 +43,8 @@ func Listen(registry, dir string, first int) (net.Listener, error) {
 			continue
 		}
 		assigned[dir] = port
-		// ponytail: 두 폴더를 동시에 처음 열면 한쪽 기록이 덮일 수 있다. 다음 실행에서 다시 고른다.
+		// ponytail: 두 폴더를 동시에 처음 열면 나중에 쓴 기록만 남는다(파일은 깨지지 않는다).
+		// 빠진 폴더는 다음 실행에서 다시 고르므로 포트가 바뀔 수 있다. 문제가 되면 읽기~쓰기를 파일 잠금으로 묶는다.
 		if err := save(registry, assigned); err != nil {
 			ln.Close()
 			return nil, err
@@ -77,9 +78,15 @@ func save(registry string, assigned map[string]int) error {
 	if err := os.MkdirAll(filepath.Dir(registry), 0o700); err != nil {
 		return err
 	}
-	tmp := registry + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	// 여러 hunsu 가 동시에 기록해도 서로의 임시 파일을 덮지 않게 실행마다 다른 이름을 쓴다.
+	tmp, err := os.CreateTemp(filepath.Dir(registry), filepath.Base(registry)+".*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, registry)
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	if err := errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), registry)
 }
