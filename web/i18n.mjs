@@ -291,7 +291,6 @@ const attributes = [
   ['i18nPlaceholder', (element, text) => { element.placeholder = text; }],
 ];
 
-// data-i18n(글), data-i18n-title, data-i18n-label(aria-label), data-i18n-placeholder 를 고른 언어로 채운다.
 export function translatePage(root, t) {
   for (const [name, set] of attributes) {
     const attribute = `data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
