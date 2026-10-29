@@ -142,8 +142,16 @@ func (s *Service) Send(ctx context.Context, t Turn, emit func(llm.Event)) error 
 
 	after, listErr := s.project.List()
 	// 시작하지 못했으면 대화가 생기지 않았다. 다음 요청이 새 대화로 디자인 시스템 전체를 보내게 둔다.
-	if sessionID != "" {
+	var sessionErr error
+	switch {
+	case sessionID != "":
 		s.seen = fingerprints(s.contents(after))
+		sessionErr = s.session.save(sessionID)
+	case runErr != nil && req.SessionID != "" && ctx.Err() == nil:
+		// 이어갈 대화를 찾지 못했다(폴더를 다른 컴퓨터로 옮긴 경우 등). 잊지 않으면 새 대화를 시작할 때까지 모든 요청이 실패한다.
+		// 시작하기 전에 취소한 것은 대화와 상관없으므로 잊지 않는다.
+		s.seen = nil
+		sessionErr = s.session.reset()
 	}
 	var created []string
 	for _, page := range after.Pages {
@@ -152,11 +160,7 @@ func (s *Service) Send(ctx context.Context, t Turn, emit func(llm.Event)) error 
 			emit(llm.Event{Kind: Created, File: page})
 		}
 	}
-	var saveErr error
-	if sessionID != "" {
-		saveErr = s.session.save(sessionID)
-	}
-	if err := cmp.Or(runErr, listErr, saveErr); err != nil {
+	if err := cmp.Or(runErr, listErr, sessionErr); err != nil {
 		return err
 	}
 	if _, err := s.timeline.Keep(history.Note{Kind: kindRequest, Text: truncate(t.Prompt, labelLimit)}, representative(created, t.Page, after.Pages)); err != nil {

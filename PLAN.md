@@ -91,7 +91,7 @@ hunsu 는 특정 LLM·에이전트를 전제하지 않는다. `claude -p`, `code
 
 **계약** (`internal/llm`)
 
-- `Run(ctx, Request, emit)`: `Request.Dir` 의 파일을 직접 고치고, 공통 이벤트(start·think·read·write·answer·tool·retry·reply·fail)로 진행을 알린다. 대화 ID 는 `Started` 의 `SessionID` 로 알리고 다음 `Request.SessionID` 로 받는다. ctx 취소 시 멈춘다.
+- `Run(ctx, Request, emit)`: `Request.Dir` 의 파일을 직접 고치고, 공통 이벤트(start·think·read·write·answer·tool·retry·reply·fail)로 진행을 알린다. 대화 ID 는 `Started` 의 `SessionID` 로 알리고 다음 `Request.SessionID` 로 받는다. 이어갈 대화가 없으면 `Started` 없이 실패하고, hunsu 는 그 대화를 잊어 다음 요청을 새 대화로 보낸다(폴더를 다른 컴퓨터로 옮긴 경우). ctx 취소 시 멈춘다.
 - `Models()`: 고를 수 있는 모델. 첫 번째가 기본. 비면 화면이 선택을 숨긴다.
 - 도구: hunsu 가 LLM 에게 주는 도구는 MCP 서버(`/mcp/render`, 화면 확인 도구만)로 건넨다. provider 는 요청마다 `Request.Tools`(`llm.MCPServer`) 로 받아 붙이고, 쓰는 동안 `tool` 이벤트로 알린다. Chrome 이 없으면 건네지 않는다.
 - 프롬프트 조립, 동시 실행 막기, 스냅샷, 직접 고친 파일 알림은 `internal/chat` 이 맡는다.
@@ -296,6 +296,13 @@ claude -p [--resume <id>] --safe-mode --restricted --strict-mcp-config
 | MCP 도구 | 기본은 승인이 필요해 exec 에서 거부된다. `default_tools_approval_mode="approve"` 로 된다. 이미지 결과를 읽는다 |
 | 실패 | `turn.failed` 를 보내고 종료 코드는 0 이다 |
 | 모델 | gpt-5.6-sol·terra·luna, gpt-5.5 모두 된다. 짧은 답 5~7초 |
+
+**이어갈 대화가 없을 때** (2026-10-30, claude 2.1.312, codex-cli 0.164.0)
+
+| CLI | 결과 |
+|---|---|
+| `claude -p --resume <없는 ID>` | `system/init` 없이 "No conversation found with session ID" 와 `result`(`is_error`) |
+| `codex exec resume <없는 ID>` | `thread.started` 없이 "no rollout found for thread id" |
 
 **답변 언어** (2026-10-12): 한국어 디자인 파일에 영어로 요청하면 opus 는 영어로, haiku 는 한국어로 답할 때가 있다. 빈 폴더에서는 둘 다 요청의 언어로 답한다.
 

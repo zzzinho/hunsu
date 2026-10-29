@@ -435,6 +435,10 @@ func TestService_Send(t *testing.T) {
 		{"첫 응답의 대화를 다음 요청에서 이어간다", []step{sent("1")}, nil, does{}, chat.Turn{Prompt: "2"}, (*fixture).session, "s1", nil},
 		{"서버를 다시 켜도 대화를 이어간다", []step{sent("1"), restarted}, nil, does{}, chat.Turn{Prompt: "2"}, (*fixture).session, "s1", nil},
 		{"provider 가 바뀌면 다른 provider 의 대화를 잇지 않는다", []step{sent("1"), switchedTo("other")}, nil, does{}, chat.Turn{Prompt: "2"}, (*fixture).session, "", nil},
+		{"이어갈 대화를 찾지 못하면 다음 요청은 새 대화로 시작한다", []step{sent("1"), notStarted}, nil, does{}, chat.Turn{Prompt: "2"}, (*fixture).session, "", nil},
+		{"이어갈 대화를 찾지 못한 뒤에는 디자인 시스템 전체를 다시 붙인다", []step{sent("1"), notStarted}, nil, does{}, chat.Turn{Prompt: "고쳐"}, (*fixture).prompt,
+			designBlock + "[Request] 고쳐", nil},
+		{"시작하기 전에 취소한 요청 뒤에도 대화를 이어간다", []step{sent("1"), cancelled}, nil, does{}, chat.Turn{Prompt: "2"}, (*fixture).session, "s1", nil},
 
 		{"요청이 끝나면 요청 내용을 이름으로, 그 전 상태는 '요청 전' 으로 버전을 남긴다", nil, nil, does{writes: files{"a.html": "LLM 이 고침"}}, chat.Turn{Page: "a.html", Prompt: "버튼 둥글게"}, (*fixture).versions,
 			"2:request 버튼 둥글게:a.html 1:before-request:a.html", nil},
