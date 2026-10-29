@@ -30,13 +30,13 @@ func TestArgs(t *testing.T) {
 		{"MCP 서버를 받지 않으면 붙이지 않는다", llm.Request{}, "", "mcp_servers"},
 		{"모델을 고르면 그 모델을 쓴다", llm.Request{Model: "gpt-5.6-luna"}, "-m gpt-5.6-luna", ""},
 		{"세션을 이으면 세션 ID 다음에 표준 입력을 프롬프트로 받는다", llm.Request{SessionID: "t1", Prompt: "비밀 요청"}, "t1 -", "비밀 요청"},
-		{"프롬프트는 인자가 아니라 표준 입력으로 받는다", llm.Request{Prompt: "비밀 요청"}, "", "비밀 요청"},
+		{"프롬프트는 인자가 아니라 표준 입력(마지막 인자 -)으로 받는다", llm.Request{Prompt: "비밀 요청", Model: "gpt-5.6-luna"}, "-m gpt-5.6-luna -", "비밀 요청"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := strings.Join(codex.Args(tt.req), " ")
-			if !strings.Contains(got, tt.want) || (tt.notWant != "" && strings.Contains(got, tt.notWant)) || !strings.HasSuffix(got, " -") {
-				t.Errorf("Args() = %q; want %q 포함, %q 미포함, 표준 입력(-)으로 끝남", got, tt.want, tt.notWant)
+			if !strings.Contains(got, tt.want) || (tt.notWant != "" && strings.Contains(got, tt.notWant)) {
+				t.Errorf("Args() = %q; want %q 포함, %q 미포함", got, tt.want, tt.notWant)
 			}
 		})
 	}
