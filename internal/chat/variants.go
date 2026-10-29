@@ -40,7 +40,7 @@ type variantRun struct {
 
 // SendVariants 는 디자인 파일 복사본마다 provider 를 동시에 실행해 count 개의 안을 만든다. 원본은 바꾸지 않는다.
 // 복사본을 찍을 수 없어서 도구는 건네지 않는다. 안마다 새 대화로 시작한다.
-func (s *Service) SendVariants(ctx context.Context, t Turn, count int, emit func(llm.Event)) error {
+func (s *Service) SendVariants(ctx context.Context, t Turn, count int, emit func(Event)) error {
 	if strings.TrimSpace(t.Prompt) == "" {
 		return ErrEmptyPrompt
 	}
@@ -80,10 +80,9 @@ func (s *Service) SendVariants(ctx context.Context, t Turn, count int, emit func
 				if e.Kind == llm.Replied {
 					v.Reply = e.Text
 				}
-				e.Variant = v.ID
 				emitMu.Lock()
 				defer emitMu.Unlock()
-				emit(e)
+				emit(Event{Event: e, Variant: v.ID})
 			})
 			if err != nil {
 				v.Error = err.Error()
@@ -97,7 +96,7 @@ func (s *Service) SendVariants(ctx context.Context, t Turn, count int, emit func
 		return errors.Join(err, s.variants.Clear())
 	}
 	s.pending.Store(&variantRun{turn: t, variants: variants})
-	emit(llm.Event{Kind: Ended})
+	emit(Event{Event: llm.Event{Kind: Ended}})
 	return nil
 }
 

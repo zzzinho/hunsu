@@ -106,7 +106,7 @@ type fixture struct {
 	project *project.Project
 	// mark 는 대상 기능을 부르기 전까지 provider 가 받은 요청 수다.
 	mark    int
-	emitted []llm.Event
+	emitted []chat.Event
 }
 
 var hunsuTools = &llm.MCPServer{Name: "hunsu", URL: "http://127.0.0.1:7777/mcp/render", Token: "t"}
@@ -136,9 +136,9 @@ func (f *fixture) must(err error) {
 	}
 }
 
-func (f *fixture) record(e llm.Event) { f.emitted = append(f.emitted, e) }
+func (f *fixture) record(e chat.Event) { f.emitted = append(f.emitted, e) }
 
-func discard(llm.Event) {}
+func discard(chat.Event) {}
 
 // call 은 before 를 차례로 일으킨 뒤 provider 대역이 d 를 하게 두고 target 을 부른다.
 // during 이 있으면 during 이 provider 를 실행하는 동안 부른다.
@@ -518,7 +518,7 @@ func TestService_SendVariants(t *testing.T) {
 			var mu sync.Mutex
 			var err error
 			f.call(tt.before, tt.during, tt.does, func() {
-				err = f.svc.SendVariants(ctx, tt.turn, tt.count, func(e llm.Event) {
+				err = f.svc.SendVariants(ctx, tt.turn, tt.count, func(e chat.Event) {
 					mu.Lock()
 					defer mu.Unlock()
 					f.record(e)

@@ -18,10 +18,18 @@ import (
 	"hunsu/internal/ui"
 )
 
+// 채팅이 provider 의 진행 이벤트에 더해 알리는 종류다.
 const (
 	Created = "created"
 	Ended   = "end"
 )
+
+// Event 는 화면에 보내는 진행 이벤트다.
+type Event struct {
+	llm.Event
+	// Variant 는 비교안을 만들 때 몇 번째 안의 이벤트인지다. 0 이면 비교안이 아니다.
+	Variant int `json:"variant,omitempty"`
+}
 
 // 버전의 종류. 화면이 종류에 맞는 문구로 바꾼다.
 const (
@@ -105,7 +113,7 @@ func (s *Service) Status(ctx context.Context) ProviderStatus {
 	return ProviderStatus{Provider: s.llm.Name(), Status: s.llm.Status(ctx)}
 }
 
-func (s *Service) Send(ctx context.Context, t Turn, emit func(llm.Event)) error {
+func (s *Service) Send(ctx context.Context, t Turn, emit func(Event)) error {
 	if strings.TrimSpace(t.Prompt) == "" {
 		return ErrEmptyPrompt
 	}
@@ -141,7 +149,7 @@ func (s *Service) Send(ctx context.Context, t Turn, emit func(llm.Event)) error 
 	var sessionID string
 	runErr := s.llm.Run(ctx, req, func(e llm.Event) {
 		sessionID = cmp.Or(e.SessionID, sessionID)
-		emit(e)
+		emit(Event{Event: e})
 	})
 
 	after, listErr := s.project.List()
@@ -161,7 +169,7 @@ func (s *Service) Send(ctx context.Context, t Turn, emit func(llm.Event)) error 
 	for _, page := range after.Pages {
 		if !slices.Contains(before.Pages, page) {
 			created = append(created, page)
-			emit(llm.Event{Kind: Created, File: page})
+			emit(Event{Event: llm.Event{Kind: Created, File: page}})
 		}
 	}
 	if err := cmp.Or(runErr, listErr, sessionErr); err != nil {
@@ -170,7 +178,7 @@ func (s *Service) Send(ctx context.Context, t Turn, emit func(llm.Event)) error 
 	if _, err := s.timeline.Keep(history.Note{Kind: kindRequest, Text: truncate(t.Prompt, labelLimit)}, representative(created, t.Page, after.Pages)); err != nil {
 		return err
 	}
-	emit(llm.Event{Kind: Ended})
+	emit(Event{Event: llm.Event{Kind: Ended}})
 	return nil
 }
 

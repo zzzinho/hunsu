@@ -26,7 +26,7 @@ func (s *Server) sendVariants(w http.ResponseWriter, r *http.Request) {
 	case err != nil && !stream.started:
 		writeError(w, err)
 	case err != nil:
-		stream.send(llm.Event{Kind: errorKind, Text: err.Error()})
+		stream.send(chat.Event{Event: llm.Event{Kind: errorKind, Text: err.Error()}})
 	}
 }
 

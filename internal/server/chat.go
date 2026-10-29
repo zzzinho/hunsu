@@ -21,7 +21,7 @@ func (s *Server) sendChat(w http.ResponseWriter, r *http.Request) {
 	case err != nil && !stream.started:
 		writeError(w, err)
 	case err != nil:
-		stream.send(llm.Event{Kind: errorKind, Text: err.Error()})
+		stream.send(chat.Event{Event: llm.Event{Kind: errorKind, Text: err.Error()}})
 	}
 }
 
@@ -59,7 +59,7 @@ type eventStream struct {
 	started bool
 }
 
-func (e *eventStream) send(event llm.Event) {
+func (e *eventStream) send(event chat.Event) {
 	if !e.started {
 		e.w.Header().Set("Content-Type", "text/event-stream")
 		e.w.Header().Set("Cache-Control", "no-store")
