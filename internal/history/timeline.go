@@ -61,6 +61,15 @@ func NewTimeline(p *project.Project, thumb Thumbnailer) (*Timeline, error) {
 
 // Keep 은 지금 상태를 버전으로 남긴다. 디자인 파일이 없거나 직전 버전과 같으면 남기지 않고 false 다.
 func (t *Timeline) Keep(note Note, page string) (bool, error) {
+	kept, err := t.keep(note, page)
+	if err != nil {
+		return false, err
+	}
+	return kept, t.prune()
+}
+
+// keep 은 오래된 버전을 지우지 않고 남긴다.
+func (t *Timeline) keep(note Note, page string) (bool, error) {
 	listing, err := t.project.List()
 	if err != nil || len(listing.Files()) == 0 {
 		return false, err
@@ -69,33 +78,59 @@ func (t *Timeline) Keep(note Note, page string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	id := next(names)
-	dir := path.Join(versionsDir, id)
-	hash, err := capture(t.project, t.state, path.Join(dir, filesDir))
+	now, err := digest(t.project, nil)
 	if err != nil {
 		return false, err
 	}
 	if len(names) > 0 {
-		if latest, err := t.meta(names[len(names)-1]); err == nil && latest.Hash == hash {
-			return false, t.state.RemoveAll(dir)
+		if latest, err := t.meta(names[len(names)-1]); err == nil && latest.Hash == now {
+			return false, nil
 		}
+	}
+	// Chrome 은 길게는 20초 걸린다. 파일을 먼저 복사하면 찍는 동안 바뀐 내용이 이 버전에 없는데,
+	// 곧이어 되돌리기·복원이 그 내용을 덮어써 말없이 사라진다.
+	png := t.thumbnail(page)
+	id := next(names)
+	dir := path.Join(versionsDir, id)
+	// 반쯤 남긴 버전 폴더가 있으면 그것을 직전 버전으로 보고 비교해, 같은 내용을 다시 남긴다.
+	discard := func(err error) (bool, error) { return false, errors.Join(err, t.state.RemoveAll(dir)) }
+	hash, err := capture(t.project, t.state, path.Join(dir, filesDir))
+	if err != nil {
+		return discard(err)
 	}
 	number, _ := strconv.Atoi(id)
 	v := Version{ID: number, Time: time.Now(), Note: note, Page: page, Hash: hash}
-	if t.thumb != nil && page != "" {
-		// 썸네일은 보기 좋으라고 두는 것이다. 만들지 못해도 버전은 남긴다.
-		if png, err := t.thumb(page); err == nil {
-			v.Thumb = t.state.WriteFile(path.Join(dir, thumbFile), png, 0o644) == nil
-		}
+	if png != nil {
+		v.Thumb = t.state.WriteFile(path.Join(dir, thumbFile), png, 0o644) == nil
 	}
 	data, err := json.Marshal(v)
 	if err != nil {
-		return false, err
+		return discard(err)
 	}
 	if err := t.state.WriteFile(path.Join(dir, metaFile), data, 0o644); err != nil {
-		return false, err
+		return discard(err)
 	}
-	return true, prune(t.state, versionsDir, append(names, id), keepVersions)
+	return true, nil
+}
+
+func (t *Timeline) prune() error {
+	names, err := numbered(t.state, versionsDir)
+	if err != nil {
+		return err
+	}
+	return prune(t.state, versionsDir, names, keepVersions)
+}
+
+// 썸네일은 보기 좋으라고 두는 것이다. 만들지 못해도 버전은 남긴다.
+func (t *Timeline) thumbnail(page string) []byte {
+	if t.thumb == nil || page == "" {
+		return nil
+	}
+	png, err := t.thumb(page)
+	if err != nil {
+		return nil
+	}
+	return png
 }
 
 // List 는 최신 버전부터 돌려준다.
@@ -121,12 +156,19 @@ func (t *Timeline) Version(id int) (Version, error) {
 	return v, err
 }
 
-func (t *Timeline) Restore(id int) (Version, error) {
-	v, err := t.Version(id)
-	if err != nil {
-		return Version{}, err
+// Restore 는 지금 상태를 before 로 남긴 뒤 버전 id 의 파일로 돌아간다. page 는 before 의 대표 페이지다.
+// 오래된 버전은 복원한 뒤에 지운다. 먼저 지우면 버전이 꽉 찼을 때 가장 오래된 버전으로 돌아갈 수 없다.
+func (t *Timeline) Restore(id int, before Note, page string) error {
+	if _, err := t.Version(id); err != nil {
+		return err
 	}
-	return v, restore(t.project, t.state, path.Join(versionsDir, name(id), filesDir))
+	if _, err := t.keep(before, page); err != nil {
+		return err
+	}
+	if err := restore(t.project, t.state, path.Join(versionsDir, name(id), filesDir)); err != nil {
+		return err
+	}
+	return t.prune()
 }
 
 func (t *Timeline) Thumbnail(id int) ([]byte, error) {

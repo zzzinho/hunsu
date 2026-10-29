@@ -8,7 +8,7 @@ import (
 	"hunsu/internal/llm"
 )
 
-var hunsuTools = &llm.MCPServer{Name: "hunsu", URL: "http://127.0.0.1:7777/mcp/render", Token: "t"}
+var hunsuTools = &llm.MCPServer{Name: "hunsu", URL: "http://127.0.0.1:7777/mcp/render", Token: "secret-token"}
 
 func TestArgs(t *testing.T) {
 	tests := []struct {
@@ -19,7 +19,8 @@ func TestArgs(t *testing.T) {
 	}{
 		{"사용자 설정과 MCP 서버를 섞지 않는다", llm.Request{}, "--safe-mode --strict-mcp-config", ""},
 		{"hunsu 가 건넨 MCP 서버만 붙이고 그 도구를 허락한다", llm.Request{Tools: hunsuTools},
-			`--strict-mcp-config --mcp-config {"mcpServers":{"hunsu":{"headers":{"Authorization":"Bearer t"},"type":"http","url":"http://127.0.0.1:7777/mcp/render"}}} --allowedTools mcp__hunsu`, ""},
+			`--strict-mcp-config --mcp-config {"mcpServers":{"hunsu":{"headers":{"Authorization":"Bearer ${HUNSU_MCP_TOKEN}"},"type":"http","url":"http://127.0.0.1:7777/mcp/render"}}} --allowedTools mcp__hunsu`, ""},
+		{"MCP 토큰은 다른 사용자도 볼 수 있는 인자에 넣지 않는다", llm.Request{Tools: hunsuTools}, "", "secret-token"},
 		{"MCP 서버를 붙일 때는 MCP 까지 끄는 safe-mode 를 쓰지 않는다", llm.Request{Tools: hunsuTools}, "", "--safe-mode"},
 		{"명령 실행 도구 없이 프로젝트 폴더의 파일만 읽고 쓴다", llm.Request{}, "--restricted --tools Read,Edit,Write --permission-mode acceptEdits", ""},
 		{"지시문은 system prompt 뒤에 붙이고, 캐시가 깨지지 않게 대화 내내 그대로 쓴다", llm.Request{SystemPrompt: "규칙"}, "--append-system-prompt 규칙", "--system-prompt-snapshot"},

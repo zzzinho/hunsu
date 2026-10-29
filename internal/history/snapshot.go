@@ -22,11 +22,18 @@ func capture(p *project.Project, state *os.Root, dir string) (hash string, err e
 			err = errors.Join(err, state.RemoveAll(dir))
 		}
 	}()
-	listing, err := p.List()
-	if err != nil {
+	if err := state.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	if err := state.MkdirAll(dir, 0o755); err != nil {
+	return digest(p, func(name string, data []byte) error {
+		return state.WriteFile(path.Join(dir, name), data, 0o644)
+	})
+}
+
+// digest 는 지금 디자인 파일의 내용을 나타내는 해시다. visit 이 있으면 읽은 파일마다 부른다.
+func digest(p *project.Project, visit func(name string, data []byte) error) (string, error) {
+	listing, err := p.List()
+	if err != nil {
 		return "", err
 	}
 	sum := sha256.New()
@@ -35,8 +42,10 @@ func capture(p *project.Project, state *os.Root, dir string) (hash string, err e
 		if err != nil {
 			return "", err
 		}
-		if err := state.WriteFile(path.Join(dir, name), data, 0o644); err != nil {
-			return "", err
+		if visit != nil {
+			if err := visit(name, data); err != nil {
+				return "", err
+			}
 		}
 		fmt.Fprintf(sum, "%s\x00%d\x00", name, len(data))
 		sum.Write(data)

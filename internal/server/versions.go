@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 )
 
 func (s *Server) versions(w http.ResponseWriter, r *http.Request) {
@@ -27,9 +26,9 @@ func (s *Server) saveVersion(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) restoreVersion(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.Atoi(r.URL.Query().Get("id"))
+	id, err := queryID(r)
 	if err != nil {
-		writeError(w, errBadID)
+		writeError(w, err)
 		return
 	}
 	if err := s.chat.Restore(id, r.URL.Query().Get("page")); err != nil {
@@ -40,9 +39,9 @@ func (s *Server) restoreVersion(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) versionThumb(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.Atoi(r.URL.Query().Get("id"))
+	id, err := queryID(r)
 	if err != nil {
-		writeError(w, errBadID)
+		writeError(w, err)
 		return
 	}
 	png, err := s.chat.Thumbnail(id)

@@ -58,6 +58,8 @@ func (c Chrome) Screenshot(ctx context.Context, page string, width, maxHeight in
 	}
 	reader, fromChrome, err := os.Pipe()
 	if err != nil {
+		toChrome.Close()
+		writer.Close()
 		return nil, err
 	}
 	// WebSocket 없이 표준 라이브러리만으로 DevTools 프로토콜을 쓰려고 파이프(fd 3, 4)로 연결한다.

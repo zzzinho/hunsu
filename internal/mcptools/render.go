@@ -3,13 +3,12 @@ package mcptools
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
 
+	"hunsu/internal/export"
 	"hunsu/internal/mcp"
 	"hunsu/internal/project"
-	"hunsu/internal/render"
 )
 
 const (
@@ -56,18 +55,6 @@ func screenshot(ctx context.Context, p *project.Project, renderer Renderer, args
 	if err := json.Unmarshal(args, &in); err != nil {
 		return mcp.Result{}, err
 	}
-	width, err := render.Width(in.Width)
-	if err != nil {
-		return mcp.Result{}, err
-	}
-	if err := requirePage(p, in.Page); err != nil {
-		return mcp.Result{}, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, shotTimeout)
-	defer cancel()
-	png, err := renderer.Screenshot(ctx, in.Page, width, shotHeight)
-	if errors.Is(err, context.DeadlineExceeded) {
-		err = fmt.Errorf("%s did not finish rendering within %s", in.Page, shotTimeout)
-	}
+	png, width, err := export.PNG(ctx, p, renderer, export.Shot{Page: in.Page, Width: in.Width, MaxHeight: shotHeight, Timeout: shotTimeout})
 	return mcp.Result{Image: png, Text: fmt.Sprintf("%s, %dpx wide", in.Page, width)}, err
 }

@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"hunsu/internal/llm"
@@ -45,6 +47,9 @@ func (c CLI) Run(ctx context.Context, req llm.Request, emit func(llm.Event)) err
 	cmd := exec.CommandContext(ctx, c.Path, Args(req)...)
 	cmd.Dir = req.Dir
 	cmd.Stdin = strings.NewReader(req.Prompt)
+	if req.Tools != nil {
+		cmd.Env = append(os.Environ(), tokenEnv+"="+req.Tools.Token)
+	}
 	var decoder Decoder
 	cmd.Stdout = llm.Lines(func(line []byte) {
 		for _, e := range decoder.Decode(line) {
@@ -52,6 +57,9 @@ func (c CLI) Run(ctx context.Context, req llm.Request, emit func(llm.Event)) err
 		}
 	})
 	cmd.Stderr = &stderr
+	// 취소하면 claude 가 띄운 하위 프로세스까지 끝낸다. 남으면 hunsu 가 잠금을 푼 뒤에도 디자인 폴더를 고친다.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	// 취소 뒤에 claude 의 하위 프로세스가 출력 파이프를 붙잡고 있어도 기다리지 않는다.
 	cmd.WaitDelay = time.Second
 	if err := cmd.Run(); err != nil {

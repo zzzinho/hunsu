@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { modeOf, openFile, pageFileName, pageFromPath, reactionTo, watchList } from './view.mjs';
+import { followAction, listReaction, modeOf, openFile, pageFileName, pageFromPath, reactionTo, watchList } from './view.mjs';
 
 async function table(t, rows, check) {
   for (const [name, ...args] of rows) await t.test(name, () => check(...args));
@@ -46,3 +46,19 @@ test('reactionTo', (t) => table(t, [
   ['design.css 가 바뀌면 렌더 화면을 새로고침한다', 'design.css', pageOpen, false, { preview: true, editor: false, conflict: false }],
   ['렌더 중이 아닌 파일이 바뀌면 렌더 화면은 그대로 둔다', 'DESIGN.md', designOpen, false, { preview: false, editor: true, conflict: false }],
 ], (changed, state, dirty, want) => assert.deepEqual(reactionTo(changed, state, dirty), want)));
+
+test('listReaction', (t) => table(t, [
+  ['열린 파일과 렌더 중인 페이지가 남아 있으면 그대로 둔다', pageOpen, { pages: ['a.html'], files: ['a.html'] }, null],
+  ['페이지가 없어도 열린 디자인 시스템 파일은 그대로 둔다', { open: 'DESIGN.md', preview: null }, { pages: [], files: ['DESIGN.md'] }, null],
+  ['열린 파일이 사라지면 첫 페이지를 연다', pageOpen, { pages: ['b.html'], files: ['b.html'] }, ['open', 'b.html']],
+  ['렌더 중인 페이지가 사라지면 첫 페이지를 연다', designOpen, { pages: ['b.html'], files: ['DESIGN.md', 'b.html'] }, ['open', 'b.html']],
+  ['아무것도 열지 않았으면 첫 페이지를 연다', { open: null, preview: null }, { pages: ['a.html'], files: ['a.html'] }, ['open', 'a.html']],
+  ['열 페이지가 없으면 모두 닫는다', pageOpen, { pages: [], files: [] }, ['close']],
+], (state, list, want) => assert.deepEqual(listReaction(state, list), want)));
+
+test('followAction', (t) => table(t, [
+  ['렌더 화면이 링크로 다른 페이지에 가면 그 페이지를 연다', 'a.html', '/p/b.html', ['open', 'b.html']],
+  ['렌더 화면이 디자인 밖으로 나가면 보던 페이지로 돌아온다', 'a.html', '/api/files', ['back']],
+  ['보던 페이지를 다시 읽은 것이면 그대로 둔다', 'a.html', '/p/a.html', null],
+  ['보던 페이지가 없으면 그대로 둔다', null, 'blank', null],
+], (preview, pathname, want) => assert.deepEqual(followAction(preview, pathname), want)));

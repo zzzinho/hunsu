@@ -2,13 +2,10 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
-	"io/fs"
 	"net/http"
 	"strconv"
 
 	"hunsu/internal/chat"
-	"hunsu/internal/llm"
 )
 
 func (s *Server) sendVariants(w http.ResponseWriter, r *http.Request) {
@@ -16,18 +13,12 @@ func (s *Server) sendVariants(w http.ResponseWriter, r *http.Request) {
 		chat.Turn
 		Count int `json:"count"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	if err := readJSON(r, &in); err != nil {
+		writeError(w, err)
 		return
 	}
 	stream := &eventStream{w: w}
-	err := s.chat.SendVariants(r.Context(), in.Turn, in.Count, stream.send)
-	switch {
-	case err != nil && !stream.started:
-		writeError(w, err)
-	case err != nil:
-		stream.send(llm.Event{Kind: errorKind, Text: err.Error()})
-	}
+	stream.finish(s.chat.SendVariants(r.Context(), in.Turn, in.Count, stream.send))
 }
 
 func (s *Server) variants(w http.ResponseWriter, r *http.Request) {
@@ -36,9 +27,9 @@ func (s *Server) variants(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) chooseVariant(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.Atoi(r.URL.Query().Get("id"))
+	id, err := queryID(r)
 	if err != nil {
-		writeError(w, errBadID)
+		writeError(w, err)
 		return
 	}
 	if err := s.chat.ChooseVariant(id, r.URL.Query().Get("page")); err != nil {
@@ -56,7 +47,6 @@ func (s *Server) discardVariants(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// 안에는 페이지와 디자인 시스템만 있으므로, 없는 파일(에셋)은 디자인 폴더에서 준다.
 func (s *Server) variantFile(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil {
@@ -69,17 +59,5 @@ func (s *Server) variantFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prefix := "/variant/" + r.PathValue("id") + "/"
-	http.StripPrefix(prefix, designFiles(overlay{top: files, base: s.project.FS()})).ServeHTTP(w, r)
-}
-
-type overlay struct {
-	top, base fs.FS
-}
-
-func (o overlay) Open(name string) (fs.File, error) {
-	f, err := o.top.Open(name)
-	if errors.Is(err, fs.ErrNotExist) {
-		return o.base.Open(name)
-	}
-	return f, err
+	http.StripPrefix(prefix, designFiles(files)).ServeHTTP(w, r)
 }

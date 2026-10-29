@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { elapsedText, parseSSE, stepText, variantsText } from './chat.mjs';
+import { NEW_RUN, elapsedText, parseSSE, readEvent, stepText, variantsText } from './chat.mjs';
 import { translator } from './i18n.mjs';
 
 async function table(t, rows, check) {
@@ -42,3 +42,18 @@ test('elapsedText', (t) => table(t, [
   ['1분 미만은 초로 보인다', 42_300, '42s'],
   ['1분 이상은 분과 초로 보인다', 102_000, '1m 42s'],
 ], (ms, want) => assert.equal(elapsedText(ms, en), want)));
+
+const thinking = { ...NEW_RUN, steps: { 1: 'Thinking' } };
+const created = { ...NEW_RUN, created: 'a.html' };
+
+test('readEvent', (t) => table(t, [
+  ['진행 이벤트는 단계로 보인다', NEW_RUN, { kind: 'think' }, { run: NEW_RUN, step: 'Thinking' }],
+  ['끝 이벤트를 받으면 끝났다고 기억한다', NEW_RUN, { kind: 'end' }, { run: { ...NEW_RUN, ended: true }, step: 'Done' }],
+  ['답은 대화에 보인다', NEW_RUN, { kind: 'reply', text: '고쳤습니다' }, { run: NEW_RUN, reply: '고쳤습니다' }],
+  ['처음 만든 파일을 기억한다', NEW_RUN, { kind: 'created', file: 'a.html' }, { run: created }],
+  ['다음에 만든 파일은 기억하지 않는다', created, { kind: 'created', file: 'b.html' }, { run: created }],
+  ['비교안 이벤트는 안마다 마지막 단계를 모아 보인다', thinking, { variant: 2, kind: 'read', file: 'a.html' },
+    { run: { ...NEW_RUN, steps: { 1: 'Thinking', 2: 'Reading a.html' } }, step: 'Take 1 · Thinking / Take 2 · Reading a.html' }],
+  ['단계가 아닌 비교안 이벤트는 그 안의 이전 단계를 둔다', thinking, { variant: 1, kind: 'reply', text: '고쳤습니다' },
+    { run: thinking, step: 'Take 1 · Thinking' }],
+], (run, event, want) => assert.deepEqual(readEvent(run, event, en), want)));

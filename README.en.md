@@ -172,12 +172,12 @@ go test ./... && node --test web/
 |---|---|
 | `main.go` | Composition: flags, provider choice, server start |
 | `internal/project` | Design folder access, blocking outside paths, assets, templates, design rules |
-| `internal/watch` | File change detection |
+| `internal/watch` | File and file list change detection |
 | `internal/llm` | Provider contract |
 | `internal/claude`, `internal/codex` | Providers (`claude -p`, `codex exec`) |
 | `internal/history` | Snapshots and undo |
 | `internal/render` | Headless Chrome screenshots |
-| `internal/export` | ZIP and single-file HTML export |
+| `internal/export` | ZIP, single-file HTML and PNG export |
 | `internal/chat` | Request handling: one run at a time, prompt assembly, conversation |
 | `internal/server` | HTTP API for the browser |
 | `internal/ui` | Browser screen state and commands |

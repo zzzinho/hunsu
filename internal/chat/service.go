@@ -18,10 +18,18 @@ import (
 	"hunsu/internal/ui"
 )
 
+// 채팅이 provider 의 진행 이벤트에 더해 알리는 종류다.
 const (
 	Created = "created"
 	Ended   = "end"
 )
+
+// Event 는 화면에 보내는 진행 이벤트다.
+type Event struct {
+	llm.Event
+	// Variant 는 비교안을 만들 때 몇 번째 안의 이벤트인지다. 0 이면 비교안이 아니다.
+	Variant int `json:"variant,omitempty"`
+}
 
 // 버전의 종류. 화면이 종류에 맞는 문구로 바꾼다.
 const (
@@ -105,7 +113,7 @@ func (s *Service) Status(ctx context.Context) ProviderStatus {
 	return ProviderStatus{Provider: s.llm.Name(), Status: s.llm.Status(ctx)}
 }
 
-func (s *Service) Send(ctx context.Context, t Turn, emit func(llm.Event)) error {
+func (s *Service) Send(ctx context.Context, t Turn, emit func(Event)) error {
 	if strings.TrimSpace(t.Prompt) == "" {
 		return ErrEmptyPrompt
 	}
@@ -114,6 +122,10 @@ func (s *Service) Send(ctx context.Context, t Turn, emit func(llm.Event)) error 
 	}
 	defer s.mu.Unlock()
 
+	resume, err := s.session.load()
+	if err != nil {
+		return err
+	}
 	before, err := s.project.List()
 	if err != nil {
 		return err
@@ -130,39 +142,43 @@ func (s *Service) Send(ctx context.Context, t Turn, emit func(llm.Event)) error 
 		Dir:          s.project.Dir(),
 		Prompt:       userPrompt(promptInput{turn: t, edited: edited, design: designUpdate(current, edited, s.seen == nil), assets: before.Assets}),
 		SystemPrompt: systemPrompt(),
-		SessionID:    s.session.load(),
+		SessionID:    resume,
 		Model:        cmp.Or(t.Model, s.defaultModel()),
 		Tools:        s.tools,
 	}
 	var sessionID string
 	runErr := s.llm.Run(ctx, req, func(e llm.Event) {
 		sessionID = cmp.Or(e.SessionID, sessionID)
-		emit(e)
+		emit(Event{Event: e})
 	})
 
 	after, listErr := s.project.List()
 	// 시작하지 못했으면 대화가 생기지 않았다. 다음 요청이 새 대화로 디자인 시스템 전체를 보내게 둔다.
-	if sessionID != "" {
+	var sessionErr error
+	switch {
+	case sessionID != "":
 		s.seen = fingerprints(s.contents(after))
+		sessionErr = s.session.save(sessionID)
+	case runErr != nil && resume != "" && ctx.Err() == nil:
+		// 이어갈 대화를 찾지 못했다(폴더를 다른 컴퓨터로 옮긴 경우 등). 잊지 않으면 새 대화를 시작할 때까지 모든 요청이 실패한다.
+		// 시작하기 전에 취소한 것은 대화와 상관없으므로 잊지 않는다.
+		s.seen = nil
+		sessionErr = s.session.reset()
 	}
 	var created []string
 	for _, page := range after.Pages {
 		if !slices.Contains(before.Pages, page) {
 			created = append(created, page)
-			emit(llm.Event{Kind: Created, File: page})
+			emit(Event{Event: llm.Event{Kind: Created, File: page}})
 		}
 	}
-	var saveErr error
-	if sessionID != "" {
-		saveErr = s.session.save(sessionID)
-	}
-	if err := cmp.Or(runErr, listErr, saveErr); err != nil {
+	if err := cmp.Or(runErr, listErr, sessionErr); err != nil {
 		return err
 	}
 	if _, err := s.timeline.Keep(history.Note{Kind: kindRequest, Text: truncate(t.Prompt, labelLimit)}, representative(created, t.Page, after.Pages)); err != nil {
 		return err
 	}
-	emit(llm.Event{Kind: Ended})
+	emit(Event{Event: llm.Event{Kind: Ended}})
 	return nil
 }
 
@@ -205,10 +221,7 @@ func (s *Service) Restore(id int, page string) error {
 	if err := s.history.Save(); err != nil {
 		return err
 	}
-	if _, err := s.timeline.Keep(history.Note{Kind: kindBeforeRestore}, page); err != nil {
-		return err
-	}
-	if _, err := s.timeline.Restore(id); err != nil {
+	if err := s.timeline.Restore(id, history.Note{Kind: kindBeforeRestore}, page); err != nil {
 		return err
 	}
 	_, err = s.timeline.Keep(history.Note{Kind: kindRestore, Ref: id}, v.Page)

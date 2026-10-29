@@ -170,12 +170,12 @@ go test ./... && node --test web/
 |---|---|
 | `main.go` | 조립: 실행 인자, provider 선택, 서버 시작 |
 | `internal/project` | 디자인 폴더 접근, 폴더 밖 차단, 에셋, 템플릿, 디자인 규칙 |
-| `internal/watch` | 파일 변경 감지 |
+| `internal/watch` | 파일과 파일 목록 변경 감지 |
 | `internal/llm` | provider 계약 |
 | `internal/claude`, `internal/codex` | provider (`claude -p`, `codex exec`) |
 | `internal/history` | 스냅샷과 되돌리기 |
 | `internal/render` | headless Chrome 스크린샷 |
-| `internal/export` | ZIP, 단일 HTML 내보내기 |
+| `internal/export` | ZIP, 단일 HTML, PNG 내보내기 |
 | `internal/chat` | 요청 처리: 동시 실행 막기, 프롬프트 조립, 대화 이어가기 |
 | `internal/server` | 브라우저용 HTTP API |
 | `internal/ui` | 브라우저 화면 상태와 명령 |
