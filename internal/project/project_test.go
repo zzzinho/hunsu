@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"hunsu/internal/project"
@@ -101,6 +102,9 @@ func TestProject_List(t *testing.T) {
 		{"assets 폴더의 이미지·폰트를 이름순으로 에셋에 나열한다",
 			[]string{"assets/logo.png", "assets/Body.WOFF2", "assets/notes.txt", "assets/.hidden.png"},
 			project.Listing{DesignSystem: noDesignSystem, Pages: []string{}, Assets: []string{"assets/Body.WOFF2", "assets/logo.png"}}},
+		{"assets 가 폴더가 아니면 에셋이 없는 것으로 보고 나머지를 나열한다",
+			[]string{"assets", "a.html"},
+			project.Listing{DesignSystem: noDesignSystem, Pages: []string{"a.html"}, Assets: []string{}}},
 		{"디자인 시스템 파일은 없어도 나열하고 존재 여부를 표시한다",
 			[]string{"design.css"},
 			project.Listing{DesignSystem: []project.Entry{{Path: "DESIGN.md"}, {Path: "design.css", Exists: true}}, Pages: []string{}, Assets: []string{}}},
@@ -138,25 +142,47 @@ func TestProject_Read(t *testing.T) {
 	}
 }
 
-func TestProject_Write(t *testing.T) {
-	p := newProject(t, "page.html", "notes.txt", outsideLink)
+func TestProject_CheckPage(t *testing.T) {
+	p := newProject(t, "page.html", "design.css", outsideLink)
 	tests := []struct {
 		name    string
 		path    string
 		wantErr error
 	}{
-		{"편집 대상 파일에 내용을 저장한다", "page.html", nil},
-		{"편집 대상이 아닌 파일에는 저장하지 않는다", "notes.txt", project.ErrNotEditable},
-		{"심볼릭 링크에는 저장하지 않는다", outsideLink, project.ErrNotEditable},
+		{"루트 폴더의 html 파일은 페이지다", "page.html", nil},
+		{"페이지가 아닌 편집 대상 파일은 페이지가 아니다", "design.css", project.ErrNotPage},
+		{"없는 파일은 페이지가 아니다", "none.html", project.ErrNotPage},
+		{"심볼릭 링크는 페이지가 아니다", outsideLink, project.ErrNotPage},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := p.Write(tt.path, []byte("saved"))
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("Write(%q) error = %v, want %v", tt.path, err, tt.wantErr)
+			if err := p.CheckPage(tt.path); !errors.Is(err, tt.wantErr) {
+				t.Errorf("CheckPage(%q) error = %v, want %v", tt.path, err, tt.wantErr)
 			}
-			if got, _ := p.Read(tt.path); err == nil && string(got) != "saved" {
-				t.Errorf("Write(%q) 후 내용 = %q, want %q", tt.path, got, "saved")
+		})
+	}
+}
+
+func TestProject_Write(t *testing.T) {
+	tests := []struct {
+		name    string
+		path    string
+		writers int
+		wantErr error
+		want    string
+	}{
+		{"편집 대상 파일에 내용을 저장한다", "page.html", 1, nil, "saved"},
+		{"여러 곳에서 동시에 저장해도 모두 저장한다", "page.html", 20, nil, "saved"},
+		{"편집 대상이 아닌 파일에는 저장하지 않는다", "notes.txt", 1, project.ErrNotEditable, ""},
+		{"심볼릭 링크에는 저장하지 않는다", outsideLink, 1, project.ErrNotEditable, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newProject(t, "page.html", "notes.txt", outsideLink)
+			err := errors.Join(concurrently(tt.writers, func() error { return p.Write(tt.path, []byte("saved")) })...)
+			got, _ := p.Read(tt.path)
+			if !errors.Is(err, tt.wantErr) || string(got) != tt.want {
+				t.Errorf("Write(%q) = %v, 내용 %q; want %v, %q", tt.path, err, got, tt.wantErr, tt.want)
 			}
 		})
 	}
@@ -167,22 +193,39 @@ func TestProject_WriteIf(t *testing.T) {
 		name    string
 		path    string
 		read    string
-		wantErr error
-		want    string
+		writers int
+		want    map[error]int
+		content string
 	}{
-		{"읽은 뒤로 바뀌지 않았으면 저장한다", "page.html", "page.html", nil, "saved"},
-		{"읽은 뒤로 다른 곳에서 바뀌었으면 저장하지 않는다", "page.html", "old", project.ErrChanged, "page.html"},
-		{"읽은 뒤로 지워졌으면 다시 만들지 않는다", "gone.html", "gone.html", project.ErrChanged, ""},
+		{"읽은 뒤로 바뀌지 않았으면 저장한다", "page.html", "page.html", 1, map[error]int{nil: 1}, "saved"},
+		{"읽은 뒤로 다른 곳에서 바뀌었으면 저장하지 않는다", "page.html", "old", 1, map[error]int{project.ErrChanged: 1}, "page.html"},
+		{"읽은 뒤로 지워졌으면 다시 만들지 않는다", "gone.html", "gone.html", 1, map[error]int{project.ErrChanged: 1}, ""},
+		{"같은 내용을 읽은 여러 곳이 동시에 저장하면 하나만 저장한다", "page.html", "page.html", 20, map[error]int{nil: 1, project.ErrChanged: 19}, "saved"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := newProject(t, "page.html")
-			err := p.WriteIf(tt.path, []byte("saved"), project.Tag([]byte(tt.read)))
-			if got, _ := p.Read(tt.path); !errors.Is(err, tt.wantErr) || string(got) != tt.want {
-				t.Errorf("WriteIf(%q) = %v, 내용 %q; want %v, %q", tt.path, err, got, tt.wantErr, tt.want)
+			got := map[error]int{}
+			for _, err := range concurrently(tt.writers, func() error { return p.WriteIf(tt.path, []byte("saved"), project.Tag([]byte(tt.read))) }) {
+				got[err]++
+			}
+			content, _ := p.Read(tt.path)
+			if !reflect.DeepEqual(got, tt.want) || string(content) != tt.content {
+				t.Errorf("WriteIf(%q) 결과 = %v, 내용 %q; want %v, %q", tt.path, got, content, tt.want, tt.content)
 			}
 		})
 	}
+}
+
+// concurrently 는 f 를 n 번 동시에 불러 각 결과를 돌려준다.
+func concurrently(n int, f func() error) []error {
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Go(func() { errs[i] = f() })
+	}
+	wg.Wait()
+	return errs
 }
 
 func TestProject_Create(t *testing.T) {
@@ -279,20 +322,29 @@ func TestListing_Files(t *testing.T) {
 }
 
 func TestProject_Remove(t *testing.T) {
-	p := newProject(t, "page.html", "notes.txt")
 	tests := []struct {
-		name    string
-		path    string
-		wantErr error
+		name     string
+		path     string
+		savers   int
+		wantErr  error
+		wantGone bool
 	}{
-		{"편집 대상 파일을 지운다", "page.html", nil},
-		{"편집 대상이 아닌 파일은 지우지 않는다", "notes.txt", project.ErrNotEditable},
+		{"편집 대상 파일을 지운다", "page.html", 0, nil, true},
+		{"지우는 동안 들어온 저장은 지운 파일을 다시 만들지 않는다", "page.html", 20, nil, true},
+		{"편집 대상이 아닌 파일은 지우지 않는다", "notes.txt", 0, project.ErrNotEditable, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			p := newProject(t, "page.html", "notes.txt")
+			var saves sync.WaitGroup
+			for range tt.savers {
+				saves.Go(func() { p.WriteIf(tt.path, []byte("saved"), project.Tag([]byte(tt.path))) })
+			}
 			err := p.Remove(tt.path)
-			if _, readErr := p.Read(tt.path); !errors.Is(err, tt.wantErr) || (err == nil && !errors.Is(readErr, fs.ErrNotExist)) {
-				t.Errorf("Remove(%q) error = %v, 이후 Read error = %v; want %v", tt.path, err, readErr, tt.wantErr)
+			saves.Wait()
+			_, statErr := fs.Stat(p.FS(), tt.path)
+			if gone := errors.Is(statErr, fs.ErrNotExist); !errors.Is(err, tt.wantErr) || gone != tt.wantGone {
+				t.Errorf("Remove(%q) error = %v, 지워짐 %v; want %v, %v", tt.path, err, gone, tt.wantErr, tt.wantGone)
 			}
 		})
 	}

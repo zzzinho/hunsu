@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 
 	"hunsu/internal/chat"
 	"hunsu/internal/mcp"
@@ -120,7 +119,7 @@ func openPage(p *project.Project, hub *ui.Hub, args json.RawMessage) (string, er
 	if err := json.Unmarshal(args, &in); err != nil {
 		return "", err
 	}
-	if err := requirePage(p, in.Page); err != nil {
+	if err := p.CheckPage(in.Page); err != nil {
 		return "", err
 	}
 	sent := hub.Send(ui.Command{Kind: ui.Open, Page: in.Page})
@@ -128,15 +127,4 @@ func openPage(p *project.Project, hub *ui.Hub, args json.RawMessage) (string, er
 		return "", errNoBrowser
 	}
 	return fmt.Sprintf("opened %[2]s in %[1]d browser(s)", sent, in.Page), nil
-}
-
-func requirePage(p *project.Project, page string) error {
-	listing, err := p.List()
-	if err != nil {
-		return err
-	}
-	if !slices.Contains(listing.Pages, page) {
-		return fmt.Errorf("%s is not a page. Pick one of get_context's pages", page)
-	}
-	return nil
 }

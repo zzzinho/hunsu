@@ -36,9 +36,9 @@ func (s *Server) variants(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) chooseVariant(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.Atoi(r.URL.Query().Get("id"))
+	id, err := queryID(r)
 	if err != nil {
-		writeError(w, errBadID)
+		writeError(w, err)
 		return
 	}
 	if err := s.chat.ChooseVariant(id, r.URL.Query().Get("page")); err != nil {

@@ -60,16 +60,14 @@ func (p *Project) AddAsset(name string, r io.Reader) error {
 	return nil
 }
 
-func (p *Project) assets() ([]string, error) {
-	entries, err := fs.ReadDir(p.root.FS(), assetDir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return []string{}, nil
-	}
+// assets 가 폴더가 아니거나 읽을 수 없으면 에셋이 없는 것으로 본다. 에셋 때문에 페이지 목록까지 막히지 않게 한다.
+func (p *Project) assets() []string {
+	entries, _ := fs.ReadDir(p.root.FS(), assetDir)
 	names := []string{}
 	for _, e := range entries {
 		if isAsset(e.Name()) && e.Type().IsRegular() {
 			names = append(names, path.Join(assetDir, e.Name()))
 		}
 	}
-	return names, err
+	return names
 }

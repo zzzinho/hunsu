@@ -14,8 +14,6 @@ import (
 	"hunsu/internal/project"
 )
 
-var ErrNotPage = errors.New("not a page")
-
 var stylesheetLink = regexp.MustCompile(`(?i)<link\b[^>]*\bhref\s*=\s*["']?(?:\./)?design\.css["']?[^>]*>`)
 
 // 에셋 경로는 따옴표로 감싼 값 전체나 따옴표 없는 url() 인자 전체일 때만 바꾼다.
@@ -28,12 +26,12 @@ var assetRefs = []*regexp.Regexp{
 
 // HTML 은 페이지 하나를 파일 하나로 만든다. design.css 와 에셋을 그 안에 넣는다.
 func HTML(p *project.Project, page string) ([]byte, error) {
+	if err := p.CheckPage(page); err != nil {
+		return nil, err
+	}
 	listing, err := p.List()
 	if err != nil {
 		return nil, err
-	}
-	if !slices.Contains(listing.Pages, page) {
-		return nil, ErrNotPage
 	}
 	html, err := p.Read(page)
 	if err != nil {
