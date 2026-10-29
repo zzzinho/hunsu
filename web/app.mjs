@@ -2,7 +2,7 @@ import { followAction, listReaction, modeOf, openFile, pageFileName, reactionTo,
 import { DEFAULT_SIZES, keyDelta, resize, togglePanel } from './layout.mjs';
 import { frameBox, zoomBy, zoomStep, zoomText } from './zoom.mjs';
 import { NEW_RUN, elapsedText, parseSSE, readEvent } from './chat.mjs';
-import { createFrameTools } from './frame.mjs';
+import { createFrameTools } from './ui/frame.mjs';
 import { keyAction } from './keys.mjs';
 import { replaceText } from './textedit.mjs';
 import { exportURL, filenameOf } from './download.mjs';

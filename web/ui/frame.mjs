@@ -1,6 +1,6 @@
-import { selectorFor } from './selector.mjs';
-import { isDrag, panPosition } from './tools.mjs';
-import { HIDDEN_TEXT, editEnd, editableText, occurrenceIn } from './textedit.mjs';
+import { selectorFor } from '../selector.mjs';
+import { isDrag, panPosition } from '../tools.mjs';
+import { HIDDEN_TEXT, editEnd, editableText, occurrenceIn } from '../textedit.mjs';
 
 // 디자인 파일이 아니라 렌더된 문서에만 넣는다. 페이지 CSS 가 덮어쓰지 못하게 id 선택자로 지정한다.
 const OVERLAY_CSS = `
