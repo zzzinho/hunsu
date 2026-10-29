@@ -125,7 +125,7 @@ async function upload(files) {
     request(`/api/assets?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file })
       .catch((error) => { throw new Error(`${file.name}: ${error.message}`); })));
   await refreshList();
-  if (state.preview) frame.contentWindow.location.reload();
+  if (state.preview) frameTools.reload();
   const failed = results.find((result) => result.status === 'rejected');
   if (failed) throw failed.reason;
 }
@@ -270,7 +270,7 @@ async function editText(edit) {
   const { text, tag } = await readFile(page);
   const next = replaceText(text, edit, decodeHTML);
   if (next === null) {
-    frame.contentWindow.location.reload();
+    frameTools.reload();
     throw new Error(t('textEdit.notFound'));
   }
   await writeFile(page, next, tag);
