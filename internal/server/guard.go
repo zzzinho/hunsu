@@ -19,7 +19,7 @@ func Guard(next http.Handler) http.Handler {
 			return
 		}
 		origin, site := r.Header.Get("Origin"), r.Header.Get("Sec-Fetch-Site")
-		if (origin != "" && origin != "http://"+r.Host) || site == "cross-site" || site == "same-site" {
+		if (origin != "" && !sameOrigin(r)) || site == "cross-site" || site == "same-site" {
 			http.Error(w, "cross-origin request", http.StatusForbidden)
 			return
 		}
@@ -28,3 +28,6 @@ func Guard(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// sameOrigin 은 요청이 hunsu 화면(자기 출처)에서 왔는지다.
+func sameOrigin(r *http.Request) bool { return r.Header.Get("Origin") == "http://"+r.Host }
