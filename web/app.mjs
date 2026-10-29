@@ -584,7 +584,12 @@ const isTyping = (target) => Boolean(target?.closest?.('input, textarea, select,
 const keyHandlers = { zoom: setZoom, panel: switchPanel, tool: setTool, clear: () => frameTools.clear() };
 
 function handleKey(event) {
-  const action = keyAction(event, { zoom, typing: isTyping(event.target), dialog: Boolean(event.target?.closest?.('dialog')) });
+  const action = keyAction(event, {
+    zoom,
+    typing: isTyping(event.target),
+    prompt: event.target === promptInput,
+    dialog: Boolean(event.target?.closest?.('dialog')),
+  });
   if (!action) return;
   event.preventDefault();
   const [name, value] = action;
