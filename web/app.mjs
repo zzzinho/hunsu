@@ -220,22 +220,30 @@ async function create(path) {
 
 // 바뀐 것이 없으면 쓰지 않는다. LLM 이나 외부 에디터가 방금 쓴 내용을 다시 읽기 전 내용으로 덮어쓰지 않게.
 async function save() {
-  if (!state.open || editor.isClean()) return;
+  const path = state.open;
+  if (!path || editor.isClean()) return;
+  const text = editor.getValue();
+  let tag;
   try {
-    editorTag = await writeFile(state.open, editor.getValue(), editorTag);
+    tag = await writeFile(path, text, editorTag);
   } catch (error) {
-    if (error.status === 412) await checkConflict(state.open);
+    if (error.status === 412) await syncEditor(path);
     throw error;
   }
-  editor.markClean();
+  if (path !== state.open) return;
+  editorTag = tag;
+  // 저장하는 사이 더 친 글은 저장하지 않은 것으로 남긴다.
+  if (editor.getValue() === text) editor.markClean();
   showDirty();
   showConflict(null);
 }
 
-// 편집기에 저장하지 않은 내용이 있는데 다른 곳에서 파일이 바뀌었으면 어느 쪽을 남길지 고르게 한다.
-async function checkConflict(path) {
-  const { tag } = await readFile(path);
-  if (path === state.open && tag !== editorTag) showConflict(tag);
+// 다시 읽는 사이 다른 파일을 열었으면 버린다. 편집기에 저장하지 않은 내용이 있는데 다른 곳에서 파일이 바뀌었으면 어느 쪽을 남길지 고르게 한다.
+async function syncEditor(path, { discardEdits = false } = {}) {
+  const { text, tag } = await readFile(path);
+  const reaction = reactionTo(path, state, !discardEdits && !editor.isClean());
+  if (reaction.editor) replaceEditor(text, tag);
+  else if (reaction.conflict && tag !== editorTag) showConflict(tag);
 }
 
 function showConflict(tag) {
@@ -314,8 +322,7 @@ async function restoreVersion(id) {
   $('#version-note').textContent = t('versions.restored', { id });
 }
 
-async function reloadEditor(path) {
-  const { text, tag } = await readFile(path);
+function replaceEditor(text, tag) {
   editorTag = tag;
   showConflict(null);
   if (text !== editor.getValue()) {
@@ -335,8 +342,7 @@ function watch() {
   events.addEventListener('change', ({ data: changed }) => {
     const reaction = reactionTo(changed, state, !editor.isClean());
     if (reaction.preview && state.preview) frameTools.reload();
-    if (reaction.editor) reloadEditor(changed).catch(() => {});
-    if (reaction.conflict) checkConflict(changed).catch(() => {});
+    if (reaction.editor || reaction.conflict) syncEditor(changed).catch(() => {});
   });
   events.addEventListener('list', () => openExisting().catch(() => {}));
   events.addEventListener('command', ({ data }) => {
@@ -623,7 +629,7 @@ function connectResizer(handle) {
 
 editor.on('change', showDirty);
 $('#save').onclick = save;
-$('#conflict-reload').onclick = () => reloadEditor(state.open);
+$('#conflict-reload').onclick = () => syncEditor(state.open, { discardEdits: true });
 $('#conflict-overwrite').onclick = () => {
   editorTag = diskTag;
   save();
