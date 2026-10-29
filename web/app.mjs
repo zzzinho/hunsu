@@ -22,6 +22,8 @@ const editor = CodeMirror($('#editor'), {
   theme: 'hunsu',
   lineNumbers: true,
   lineWrapping: true,
+  // 끌어다 놓은 파일은 에셋으로 올린다. CodeMirror 가 내용을 편집기에 붙이지 않게 한다.
+  allowDropFileTypes: [],
   extraKeys: { 'Cmd-S': () => save(), 'Ctrl-S': () => save() },
 });
 const frameTools = createFrameTools(frame, {
