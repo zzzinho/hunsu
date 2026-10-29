@@ -111,7 +111,7 @@ func run(dir string, port int, openBrowser bool, providerName string) error {
 	if errors.Is(err, project.ErrRunning) {
 		fmt.Printf("hunsu: already running for %s at %s\n", p.Dir(), running)
 		if openBrowser && running != "" {
-			exec.Command("open", running).Start()
+			openURL(running, os.Stderr)
 		}
 		return nil
 	}
@@ -169,9 +169,16 @@ func run(dir string, port int, openBrowser bool, providerName string) error {
 		}
 	}()
 	if openBrowser {
-		exec.Command("open", url).Start()
+		go openURL(url, os.Stderr)
 	}
 	return http.Serve(ln, server.Guard(mux))
+}
+
+// open 은 브라우저에 주소를 넘기고 곧 끝난다. 끝나기를 기다려 거둬야 프로세스가 좀비로 남지 않는다.
+func openURL(url string, errs io.Writer) {
+	if err := exec.Command("open", url).Run(); err != nil {
+		fmt.Fprintln(errs, "hunsu: could not open the browser:", err)
+	}
 }
 
 // 브라우저 채팅을 처리할 LLM 을 고르는 유일한 곳이다. 다른 LLM 은 llm.Provider 를 구현한 뒤 여기에 더한다.

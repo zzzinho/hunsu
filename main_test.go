@@ -3,6 +3,8 @@ package main
 import (
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -30,6 +32,31 @@ func TestParseArgs(t *testing.T) {
 			}
 			if err == nil && !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("parseArgs(%q) = %+v, want %+v", tt.args, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestOpenURL(t *testing.T) {
+	tests := []struct {
+		name   string
+		script string
+		want   string
+	}{
+		{"브라우저를 열면 아무것도 알리지 않는다", "exit 0", ""},
+		{"브라우저를 열지 못하면 이유를 알린다", "exit 1", "hunsu: could not open the browser: exit status 1\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			bin := t.TempDir()
+			if err := os.WriteFile(filepath.Join(bin, "open"), []byte("#!/bin/sh\n"+tt.script+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin)
+			var out strings.Builder
+			openURL("http://127.0.0.1:7777/", &out)
+			if out.String() != tt.want {
+				t.Errorf("openURL() 출력 = %q, want %q", out.String(), tt.want)
 			}
 		})
 	}
