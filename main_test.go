@@ -1,11 +1,16 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
+	"net"
+	"net/http"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func TestParseArgs(t *testing.T) {
@@ -43,4 +48,55 @@ func TestUsage(t *testing.T) {
 			t.Errorf("-h output does not mention the folder argument:\n%s", out.String())
 		}
 	})
+}
+
+func TestServe(t *testing.T) {
+	tests := []struct {
+		name string
+		want []string
+	}{
+		{"끝내라는 신호를 받으면 처리 중인 요청을 취소하고, 요청이 끝난 뒤에 돌아온다", []string{"요청 취소됨", "요청 끝남", "serve 끝남"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var mu sync.Mutex
+			var got []string
+			record := func(s string) {
+				mu.Lock()
+				defer mu.Unlock()
+				got = append(got, s)
+			}
+			started := make(chan struct{})
+			// 요청이 취소된 뒤 provider 를 끝내고 정리하는 데 걸리는 시간을 흉내 낸다.
+			h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				close(started)
+				<-r.Context().Done()
+				record("요청 취소됨")
+				time.Sleep(100 * time.Millisecond)
+				record("요청 끝남")
+			})
+			ctx, signal := context.WithCancel(context.Background())
+			defer signal()
+			done := make(chan error, 1)
+			go func() { done <- serve(ctx, ln, h) }()
+			go http.Get("http://" + ln.Addr().String() + "/")
+			<-started
+			signal()
+			select {
+			case err = <-done:
+				record("serve 끝남")
+			case <-time.After(5 * time.Second):
+				t.Fatal("serve 가 돌아오지 않았다")
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil || !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("serve() = %v, 순서 %q; want nil, %q", err, got, tt.want)
+			}
+		})
+	}
 }

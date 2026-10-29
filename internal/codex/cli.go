@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"hunsu/internal/llm"
@@ -56,6 +57,9 @@ func (c CLI) Run(ctx context.Context, req llm.Request, emit func(llm.Event)) err
 		}
 	})
 	cmd.Stderr = &stderr
+	// 취소하면 codex 가 띄운 셸 명령까지 끝낸다. 남으면 hunsu 가 잠금을 푼 뒤에도 디자인 폴더를 고친다.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = time.Second
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("codex failed: %w: %s", err, bytes.TrimSpace(stderr.Bytes()))

@@ -13,9 +13,11 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"syscall"
 	"time"
 
 	"hunsu/internal/chat"
@@ -171,7 +173,28 @@ func run(dir string, port int, openBrowser bool, providerName string) error {
 	if openBrowser {
 		exec.Command("open", url).Start()
 	}
-	return http.Serve(ln, server.Guard(mux))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	return serve(ctx, ln, server.Guard(mux))
+}
+
+// provider 는 취소하면 1초 안에 끝난다.
+const shutdownWait = 3 * time.Second
+
+// serve 는 ctx 가 끝나면 처리 중인 요청을 모두 취소하고, 요청이 끝나기를 잠시 기다린 뒤 돌아온다.
+// provider 는 따로 프로세스 그룹에서 돌아 터미널의 Ctrl+C 를 받지 않는다. 요청을 취소해야 함께 끝난다.
+func serve(ctx context.Context, ln net.Listener, h http.Handler) error {
+	srv := &http.Server{Handler: h, BaseContext: func(net.Listener) context.Context { return ctx }}
+	stopped := make(chan error, 1)
+	context.AfterFunc(ctx, func() {
+		wait, cancel := context.WithTimeout(context.Background(), shutdownWait)
+		defer cancel()
+		stopped <- srv.Shutdown(wait)
+	})
+	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return <-stopped
 }
 
 // 브라우저 채팅을 처리할 LLM 을 고르는 유일한 곳이다. 다른 LLM 은 llm.Provider 를 구현한 뒤 여기에 더한다.
