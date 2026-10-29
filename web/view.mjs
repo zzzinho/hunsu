@@ -33,7 +33,6 @@ export const reactionTo = (changed, state, dirty) => ({
   conflict: changed === state.open && dirty,
 });
 
-// 파일 목록이 바뀐 뒤 할 일. 열린 파일과 렌더 중인 페이지가 남아 있으면 null.
 export function listReaction({ open, preview }, { pages, files }) {
   const previewGone = preview && !pages.includes(preview);
   if (open && files.includes(open) && !previewGone) return null;

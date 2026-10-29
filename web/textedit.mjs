@@ -95,7 +95,6 @@ export function replaceText(source, { text, occurrence, value }, decode) {
 
 const TEXT_NODE = 3;
 
-// 문구 하나만 가진 요소만 고친다. 그 문구 노드를 돌려준다.
 export function editableText(childNodes) {
   const [node, ...rest] = childNodes;
   return node?.nodeType === TEXT_NODE && !rest.length && node.data.trim() ? node : null;

@@ -75,6 +75,6 @@ test('editEnd', (t) => table(t, [
     { commit: true, text: '안녕', value: ' 안녕 ', reloadPending: false }, { restore: false, save: false, reload: false }],
   ['고치는 동안 미룬 새로고침은 저장하지 않으면 끝난 뒤에 한다',
     { commit: false, text: '안녕', value: '반가워', reloadPending: true }, { restore: true, save: false, reload: true }],
-  ['저장하면 미룬 새로고침은 하지 않는다. 저장이 파일 변경으로 새로고침을 부른다',
+  ['저장하면 미룬 새로고침은 하지 않는다',
     { commit: true, text: '안녕', value: '반가워', reloadPending: true }, { restore: false, save: true, reload: false }],
 ], (edit, want) => assert.deepEqual(editEnd(edit), want)));

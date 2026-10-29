@@ -38,7 +38,6 @@ export const variantsText = (steps, t) => Object.keys(steps)
 
 export const NEW_RUN = { steps: {}, created: null, ended: false };
 
-// 요청 하나의 이벤트를 읽어 다음 상태와 보일 단계(step)·답(reply)을 돌려준다.
 // 비교안은 안마다 마지막 단계를 모으고, 끝(end)은 모든 안이 끝난 뒤의 이벤트로만 본다.
 export function readEvent(run, event, t) {
   if (event.variant) {
