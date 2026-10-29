@@ -13,8 +13,6 @@ import (
 	"hunsu/internal/render"
 )
 
-var errBadID = errors.New("the id must be a number")
-
 // code 는 화면이 오류를 사용자의 언어로 보여 줄 때 쓴다.
 var errorStatus = []struct {
 	err    error
