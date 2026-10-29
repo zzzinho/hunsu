@@ -7,8 +7,11 @@ import { keyAction } from './keys.mjs';
 import { replaceText } from './textedit.mjs';
 import { exportURL, filenameOf } from './download.mjs';
 import { timeText, versionLabel } from './versions.mjs';
-import { errorMessage, translatePage, translator } from './i18n.mjs';
+import { translatePage } from './i18n.mjs';
 import { store, stored } from './storage.mjs';
+import { createFile, readFile, request, writeFile } from './ui/api.mjs';
+import { setLanguage, t } from './ui/lang.mjs';
+import { showStatus, userAction } from './ui/status.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => document.querySelectorAll(selector);
@@ -16,7 +19,6 @@ const frame = $('#frame');
 const frameBoxElement = $('.frame-box');
 const stage = $('.stage');
 const openPath = $('#open-path');
-const status = $('#status');
 const promptForm = $('#prompt');
 const promptInput = promptForm.elements.prompt;
 const editor = CodeMirror($('#editor'), {
@@ -46,34 +48,6 @@ let panels = stored('hunsu.panels', { files: true, source: true });
 let sizes = stored('hunsu.sizes', DEFAULT_SIZES);
 let zoom = stored('hunsu.zoom', 1);
 let deviceWidth = null;
-let t = translator(stored('hunsu.lang', 'en'));
-
-const fileURL = (path) => `/api/file?path=${encodeURIComponent(path)}`;
-
-async function request(url, options) {
-  const res = await fetch(url, options);
-  if (!res.ok) throw Object.assign(new Error(errorMessage(await res.text(), t)), { status: res.status });
-  return res;
-}
-
-// 알림은 사용자가 다음 일을 시작할 때 지운다. 백그라운드 요청이 방금 보인 오류를 지우지 않게.
-function userAction(run) {
-  return (...args) => {
-    status.textContent = '';
-    return run(...args);
-  };
-}
-
-async function readFile(path) {
-  const res = await request(fileURL(path));
-  return { text: await res.text(), tag: res.headers.get('ETag') };
-}
-
-// tag 를 주면 그 뒤로 파일이 바뀌었을 때 412 로 거부된다. 새 태그를 돌려준다.
-async function writeFile(path, text, tag) {
-  const res = await request(fileURL(path), { method: 'PUT', body: text, headers: tag ? { 'If-Match': tag } : {} });
-  return res.headers.get('ETag');
-}
 
 function fileButton(path, onClick, missing = false) {
   const button = document.createElement('button');
@@ -207,7 +181,7 @@ async function followFrame() {
 }
 
 async function create(path) {
-  await request(fileURL(path), { method: 'POST' });
+  await createFile(path);
   await open(path);
 }
 
@@ -264,9 +238,9 @@ async function editText(edit) {
 
 async function download(kind) {
   $('#export').open = false;
-  status.textContent = t('export.running');
+  showStatus(t('export.running'));
   const res = await request(exportURL(kind, state.preview, deviceWidth));
-  status.textContent = '';
+  showStatus('');
   const link = document.createElement('a');
   link.href = URL.createObjectURL(await res.blob());
   link.download = filenameOf(res.headers.get('Content-Disposition') ?? '');
@@ -489,7 +463,7 @@ function fitVariantFrames() {
 async function showVariants() {
   const variants = await (await request('/api/variants')).json();
   if (!variants.length) {
-    status.textContent = t('variants.none');
+    showStatus(t('variants.none'));
     return;
   }
   $('#variant-note').textContent = '';
@@ -716,12 +690,11 @@ $('#new-chat').onclick = userAction(async () => {
   addMessage('progress', t('message.newChat'));
 });
 $('#lang').onchange = userAction(async ({ target }) => {
-  t = translator(target.value);
-  store('hunsu.lang', t.lang);
+  setLanguage(target.value);
   applyLanguage();
   await Promise.all([loadModels(), refreshList()]);
 });
-window.onunhandledrejection = ({ reason }) => { status.textContent = reason.message; };
+window.onunhandledrejection = ({ reason }) => showStatus(reason.message);
 
 applyLanguage();
 applyLayout();
