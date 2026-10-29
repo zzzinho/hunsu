@@ -205,10 +205,7 @@ func (s *Service) Restore(id int, page string) error {
 	if err := s.history.Save(); err != nil {
 		return err
 	}
-	if _, err := s.timeline.Keep(history.Note{Kind: kindBeforeRestore}, page); err != nil {
-		return err
-	}
-	if _, err := s.timeline.Restore(id); err != nil {
+	if err := s.timeline.Restore(id, history.Note{Kind: kindBeforeRestore}, page); err != nil {
 		return err
 	}
 	_, err = s.timeline.Keep(history.Note{Kind: kindRestore, Ref: id}, v.Page)
