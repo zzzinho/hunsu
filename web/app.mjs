@@ -24,7 +24,7 @@ const editor = CodeMirror($('#editor'), {
   lineWrapping: true,
   // 끌어다 놓은 파일은 에셋으로 올린다. CodeMirror 가 내용을 편집기에 붙이지 않게 한다.
   allowDropFileTypes: [],
-  extraKeys: { 'Cmd-S': () => save(), 'Ctrl-S': () => save() },
+  extraKeys: { 'Cmd-S': userAction(save), 'Ctrl-S': userAction(save) },
 });
 const frameTools = createFrameTools(frame, {
   onPick: showSelection,
@@ -68,8 +68,15 @@ const fileURL = (path) => `/api/file?path=${encodeURIComponent(path)}`;
 async function request(url, options) {
   const res = await fetch(url, options);
   if (!res.ok) throw Object.assign(new Error(errorMessage(await res.text(), t)), { status: res.status });
-  status.textContent = '';
   return res;
+}
+
+// 알림은 사용자가 다음 일을 시작할 때 지운다. 백그라운드 요청이 방금 보인 오류를 지우지 않게.
+function userAction(run) {
+  return (...args) => {
+    status.textContent = '';
+    return run(...args);
+  };
 }
 
 async function readFile(path) {
@@ -88,7 +95,7 @@ function fileButton(path, onClick, missing = false) {
   button.textContent = missing ? `${path} ${t('files.create')}` : path;
   button.classList.toggle('missing', missing);
   button.setAttribute('aria-current', path === state.open);
-  button.onclick = onClick;
+  button.onclick = userAction(onClick);
   const item = document.createElement('li');
   item.append(button);
   return item;
@@ -132,7 +139,7 @@ function acceptFileDrop(target) {
   target.addEventListener('drop', (event) => {
     if (!draggingFiles(event)) return;
     event.preventDefault();
-    upload(event.dataTransfer.files);
+    userAction(upload)(event.dataTransfer.files);
   });
 }
 
@@ -273,6 +280,7 @@ async function download(kind) {
   $('#export').open = false;
   status.textContent = t('export.running');
   const res = await request(exportURL(kind, state.preview, deviceWidth));
+  status.textContent = '';
   const link = document.createElement('a');
   link.href = URL.createObjectURL(await res.blob());
   link.download = filenameOf(res.headers.get('Content-Disposition') ?? '');
@@ -454,7 +462,7 @@ async function sendPrompt(prompt) {
     const reopen = document.createElement('button');
     reopen.type = 'button';
     reopen.textContent = t('variants.show');
-    reopen.onclick = () => showVariants();
+    reopen.onclick = userAction(showVariants);
     item.append(reopen);
     await showVariants();
   }
@@ -627,12 +635,12 @@ function connectResizer(handle) {
 }
 
 editor.on('change', showDirty);
-$('#save').onclick = save;
-$('#conflict-reload').onclick = () => syncEditor(state.open, { discardEdits: true });
-$('#conflict-overwrite').onclick = () => {
+$('#save').onclick = userAction(save);
+$('#conflict-reload').onclick = userAction(() => syncEditor(state.open, { discardEdits: true }));
+$('#conflict-overwrite').onclick = userAction(() => {
   editorTag = diskTag;
-  save();
-};
+  return save();
+});
 $$('[data-width]').forEach((button) => {
   button.onclick = () => {
     deviceWidth = Number(button.dataset.width) || null;
@@ -680,10 +688,10 @@ $('#variants-discard').onclick = () => noteVariantErrors((async () => {
   $('#variants-dialog').close();
   addMessage('progress', t('variants.discarded'));
 })());
-$('#versions-open').onclick = async () => {
+$('#versions-open').onclick = userAction(async () => {
   await showVersions();
   $('#versions').showModal();
-};
+});
 $('#versions-close').onclick = () => $('#versions').close();
 $('#version-save').onclick = () => noteErrors((async () => {
   if (!editor.isClean()) await save();
@@ -692,48 +700,48 @@ $('#version-save').onclick = () => noteErrors((async () => {
   await showVersions();
   $('#version-note').textContent = saved ? t('versions.saved') : t('versions.same');
 })());
-$('.upload input').onchange = async ({ target }) => {
+$('.upload input').onchange = userAction(async ({ target }) => {
   try {
     await upload(target.files);
   } finally {
     target.value = '';
   }
-};
-$('#new-page').onsubmit = async (event) => {
+});
+$('#new-page').onsubmit = userAction(async (event) => {
   event.preventDefault();
   const input = event.target.elements.name;
   await create(pageFileName(input.value));
   input.value = '';
-};
-promptForm.onsubmit = (event) => {
+});
+promptForm.onsubmit = userAction((event) => {
   event.preventDefault();
   if (running) return running.abort();
   const prompt = promptInput.value.trim();
   if (!prompt) return;
   sendPrompt(prompt);
-};
+});
 promptInput.onkeydown = (event) => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
     promptForm.requestSubmit();
   }
 };
-$('#undo').onclick = async () => {
+$('#undo').onclick = userAction(async () => {
   await request(`/api/undo?page=${encodeURIComponent(state.preview ?? '')}`, { method: 'POST' });
   addMessage('progress', t('message.undone'));
   await openExisting();
-};
-$('#new-chat').onclick = async () => {
+});
+$('#new-chat').onclick = userAction(async () => {
   await request('/api/chat/reset', { method: 'POST' });
   $('#messages').replaceChildren();
   addMessage('progress', t('message.newChat'));
-};
-$('#lang').onchange = async ({ target }) => {
+});
+$('#lang').onchange = userAction(async ({ target }) => {
   t = translator(target.value);
   store('hunsu.lang', t.lang);
   applyLanguage();
   await Promise.all([loadModels(), refreshList()]);
-};
+});
 window.onunhandledrejection = ({ reason }) => { status.textContent = reason.message; };
 
 applyLanguage();
