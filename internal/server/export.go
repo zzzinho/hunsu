@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"mime"
@@ -45,7 +46,11 @@ func (s *Server) exportHTML(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) exportPNG(w http.ResponseWriter, r *http.Request) {
 	page := r.URL.Query().Get("page")
-	requested, _ := strconv.Atoi(r.URL.Query().Get("width"))
+	requested, err := strconv.Atoi(cmp.Or(r.URL.Query().Get("width"), "0"))
+	if err != nil {
+		writeError(w, render.ErrWidth)
+		return
+	}
 	png, err := s.screenshot(r.Context(), page, requested)
 	if err != nil {
 		writeError(w, err)

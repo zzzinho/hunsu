@@ -155,6 +155,7 @@ func TestServer_ExportPNG(t *testing.T) {
 	}{
 		{"페이지를 고른 너비로 렌더해 PNG 로 내보낸다", fakeRenderer{}, "/api/export/png?page=page.html&width=390", 200, "png:page.html@390"},
 		{"너비를 정하지 않으면 기본 너비로 내보낸다", fakeRenderer{}, "/api/export/png?page=page.html", 200, "png:page.html@1280"},
+		{"너비가 숫자가 아니면 기본 너비로 바꾸지 않고 거부한다", fakeRenderer{}, "/api/export/png?page=page.html&width=abc", 400, `"code":"width"`},
 		{"페이지가 아니면 PNG 로 내보내지 않는다", fakeRenderer{}, "/api/export/png?page=notes.txt", 404, ""},
 		{"Chrome 이 없으면 PNG 로 내보내지 않고 이유를 알린다", nil, "/api/export/png?page=page.html", 501, "Chrome"},
 	}
