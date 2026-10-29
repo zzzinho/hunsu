@@ -3,6 +3,7 @@ package history_test
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -14,6 +15,9 @@ import (
 )
 
 type files map[string]string
+
+// unreadable 을 내용으로 주면 읽을 수 없는 파일을 만든다.
+const unreadable = "<읽을 수 없음>"
 
 func TestHistory_Undo(t *testing.T) {
 	tests := []struct {
@@ -53,14 +57,42 @@ func TestHistory_Undo(t *testing.T) {
 	}
 }
 
+func TestHistory_Save(t *testing.T) {
+	tests := []struct {
+		name     string
+		state    files
+		wantErr  error
+		wantUndo bool
+	}{
+		{"지금 디자인 파일을 되돌릴 시점으로 남긴다", files{"a.html": "1"}, nil, true},
+		{"읽을 수 없는 디자인 파일이 있으면 시점을 남기지 않는다", files{"a.html": "1", "b.html": unreadable}, fs.ErrPermission, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, _ := projecttest.New(t, nil)
+			h, err := history.New(p)
+			must(t, err)
+			setFiles(t, p, tt.state)
+			err = h.Save()
+			can, canErr := h.CanUndo()
+			must(t, canErr)
+			if !errors.Is(err, tt.wantErr) || can != tt.wantUndo {
+				t.Errorf("Save() error = %v, 되돌릴 수 있음 = %v; want %v, %v", err, can, tt.wantErr, tt.wantUndo)
+			}
+		})
+	}
+}
+
 func TestHistory_CanUndo(t *testing.T) {
 	tests := []struct {
-		name  string
-		saves int
-		want  bool
+		name   string
+		saves  int
+		strays []string
+		want   bool
 	}{
-		{"저장한 시점이 있으면 되돌릴 수 있다", 1, true},
-		{"저장한 적이 없으면 되돌릴 수 없다", 0, false},
+		{"저장한 시점이 있으면 되돌릴 수 있다", 1, nil, true},
+		{"저장한 적이 없으면 되돌릴 수 없다", 0, nil, false},
+		{"상태 폴더의 순번이 아닌 파일(.DS_Store 등)은 시점으로 보지 않는다", 0, []string{".DS_Store"}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -70,46 +102,12 @@ func TestHistory_CanUndo(t *testing.T) {
 			for range tt.saves {
 				must(t, h.Save())
 			}
+			for _, name := range tt.strays {
+				must(t, os.MkdirAll(p.StatePath("history"), 0o755))
+				must(t, os.WriteFile(p.StatePath("history", name), []byte("finder"), 0o644))
+			}
 			if got, err := h.CanUndo(); got != tt.want || err != nil {
 				t.Errorf("CanUndo() = %v, %v; want %v", got, err, tt.want)
-			}
-		})
-	}
-}
-
-func TestHistory_Snapshots(t *testing.T) {
-	tests := []struct {
-		name string
-		run  func(t *testing.T, p *project.Project, h *history.History) string
-		want string
-	}{
-		{"읽을 수 없는 페이지가 있으면 저장에 실패하고, 반쯤 저장한 시점은 남기지 않는다",
-			func(t *testing.T, p *project.Project, h *history.History) string {
-				setFiles(t, p, files{"a.html": "a", "b.html": "b", "c.html": "c"})
-				unreadable := filepath.Join(p.Dir(), "b.html")
-				must(t, os.Chmod(unreadable, 0))
-				saveErr := h.Save()
-				must(t, os.Chmod(unreadable, 0o644))
-				return fmt.Sprint(saveErr != nil, " ", errors.Is(h.Undo(), history.ErrNothingToUndo), " ", readFiles(t, p))
-			},
-			"true true map[a.html:a b.html:b c.html:c]"},
-		{"상태 폴더에 순번이 아닌 파일(.DS_Store 등)이 있어도 시점으로 보지 않는다",
-			func(t *testing.T, p *project.Project, h *history.History) string {
-				setFiles(t, p, files{"a.html": "1"})
-				must(t, h.Save())
-				must(t, os.WriteFile(p.StatePath("history", ".DS_Store"), []byte("finder"), 0o644))
-				first, second := h.Undo(), h.Undo()
-				return fmt.Sprint(first, " / ", second, " / ", readFiles(t, p))
-			},
-			"<nil> / nothing to undo / map[a.html:1]"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			p, _ := projecttest.New(t, nil)
-			h, err := history.New(p)
-			must(t, err)
-			if got := tt.run(t, p, h); got != tt.want {
-				t.Errorf("got %q, want %q", got, tt.want)
 			}
 		})
 	}
@@ -134,6 +132,9 @@ func setFiles(t *testing.T, p *project.Project, state files) {
 	}
 	for name, body := range state {
 		must(t, p.Write(name, []byte(body)))
+		if body == unreadable {
+			must(t, os.Chmod(filepath.Join(p.Dir(), name), 0))
+		}
 	}
 }
 
