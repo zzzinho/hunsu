@@ -32,3 +32,18 @@ export const reactionTo = (changed, state, dirty) => ({
   editor: changed === state.open && !dirty,
   conflict: changed === state.open && dirty,
 });
+
+// 파일 목록이 바뀐 뒤 할 일. 열린 파일과 렌더 중인 페이지가 남아 있으면 null.
+export function listReaction({ open, preview }, { pages, files }) {
+  const previewGone = preview && !pages.includes(preview);
+  if (open && files.includes(open) && !previewGone) return null;
+  return pages.length ? ['open', pages[0]] : ['close'];
+}
+
+// 렌더 화면 안에서 링크로 다른 페이지에 가면 그 페이지를 연다. 디자인 밖으로 나가면 보던 페이지로 돌아온다.
+export function followAction(preview, pathname) {
+  if (!preview) return null;
+  const page = pageFromPath(pathname);
+  if (page === preview) return null;
+  return page ? ['open', page] : ['back'];
+}

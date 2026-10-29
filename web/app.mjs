@@ -1,4 +1,4 @@
-import { modeOf, openFile, pageFileName, pageFromPath, reactionTo, watchList } from './view.mjs';
+import { followAction, listReaction, modeOf, openFile, pageFileName, reactionTo, watchList } from './view.mjs';
 import { DEFAULT_SIZES, keyDelta, resize, togglePanel } from './layout.mjs';
 import { frameBox, zoomBy, zoomStep, zoomText } from './zoom.mjs';
 import { elapsedText, parseSSE, stepText, variantsText } from './chat.mjs';
@@ -8,6 +8,7 @@ import { replaceText } from './textedit.mjs';
 import { exportURL, filenameOf } from './download.mjs';
 import { timeText, versionLabel } from './versions.mjs';
 import { errorMessage, translatePage, translator } from './i18n.mjs';
+import { store, stored } from './storage.mjs';
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => document.querySelectorAll(selector);
@@ -46,22 +47,6 @@ let sizes = stored('hunsu.sizes', DEFAULT_SIZES);
 let zoom = stored('hunsu.zoom', 1);
 let deviceWidth = null;
 let t = translator(stored('hunsu.lang', 'en'));
-
-function stored(key, fallback) {
-  try {
-    const value = JSON.parse(localStorage.getItem(key));
-    if (value === null) return fallback;
-    return typeof fallback === 'object' ? { ...fallback, ...value } : value;
-  } catch {
-    return fallback;
-  }
-}
-
-function store(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {}
-}
 
 const fileURL = (path) => `/api/file?path=${encodeURIComponent(path)}`;
 
@@ -204,23 +189,21 @@ function reportUI() {
 }
 
 async function openExisting() {
-  const { pages, files } = await refreshList();
-  const previewGone = state.preview && !pages.includes(state.preview);
-  if (state.open && files.includes(state.open) && !previewGone) return;
-  if (pages.length) await open(pages[0]);
-  else closeAll();
+  const list = await refreshList();
+  const [action, path] = listReaction(state, list) ?? [];
+  if (action === 'open') await open(path);
+  if (action === 'close') closeAll();
 }
 
-// 렌더 화면 안에서 링크로 다른 페이지에 가면 그 페이지를 연다. 디자인 밖으로 나가면 보던 페이지로 돌아온다.
 async function followFrame() {
-  if (!state.preview) return;
-  let page = null;
+  let pathname = '';
   try {
-    page = pageFromPath(frame.contentWindow.location.pathname);
+    pathname = frame.contentWindow.location.pathname;
   } catch {}
-  if (page === state.preview) return;
-  if (page) await open(page).catch(() => {});
-  if (page !== state.preview) frame.src = `/p/${encodeURIComponent(state.preview)}`;
+  const [action, page] = followAction(state.preview, pathname) ?? [];
+  if (action === 'open') await open(page).catch(() => {});
+  // 열지 못했으면(편집을 버리지 않기로 했거나 읽기 실패) 보던 페이지로 돌아온다.
+  if (action && state.preview !== page) frame.src = `/p/${encodeURIComponent(state.preview)}`;
 }
 
 async function create(path) {
