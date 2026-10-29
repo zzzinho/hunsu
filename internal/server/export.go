@@ -3,8 +3,6 @@ package server
 import (
 	"bytes"
 	"cmp"
-	"context"
-	"errors"
 	"mime"
 	"net/http"
 	"path/filepath"
@@ -21,8 +19,6 @@ const (
 	exportHeight  = 16000
 	exportTimeout = time.Minute
 )
-
-var errNoRenderer = errors.New("PNG export needs Chrome. Install it and restart hunsu")
 
 func (s *Server) exportZIP(w http.ResponseWriter, r *http.Request) {
 	var buf bytes.Buffer
@@ -50,28 +46,12 @@ func (s *Server) exportPNG(w http.ResponseWriter, r *http.Request) {
 		writeError(w, render.ErrWidth)
 		return
 	}
-	png, err := s.screenshot(r.Context(), page, requested)
+	png, _, err := export.PNG(r.Context(), s.project, s.renderer, export.Shot{Page: page, Width: requested, MaxHeight: exportHeight, Timeout: exportTimeout})
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	attach(w, "image/png", strings.TrimSuffix(page, ".html")+".png", png)
-}
-
-func (s *Server) screenshot(ctx context.Context, page string, requested int) ([]byte, error) {
-	if s.renderer == nil {
-		return nil, errNoRenderer
-	}
-	width, err := render.Width(requested)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.project.CheckPage(page); err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, exportTimeout)
-	defer cancel()
-	return s.renderer.Screenshot(ctx, page, width, exportHeight)
 }
 
 func attach(w http.ResponseWriter, contentType, filename string, data []byte) {

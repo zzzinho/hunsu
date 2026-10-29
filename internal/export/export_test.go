@@ -3,9 +3,12 @@ package export_test
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
+	"time"
 
 	"hunsu/internal/export"
 	"hunsu/internal/project"
@@ -83,6 +86,44 @@ func TestZIP(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("ZIP 항목 = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+type fakeRenderer struct{}
+
+func (fakeRenderer) Screenshot(_ context.Context, page string, width, maxHeight int) ([]byte, error) {
+	return fmt.Appendf(nil, "%s@%dx%d", page, width, maxHeight), nil
+}
+
+type slowRenderer struct{}
+
+func (slowRenderer) Screenshot(ctx context.Context, _ string, _, _ int) ([]byte, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestPNG(t *testing.T) {
+	tests := []struct {
+		name      string
+		renderer  export.Renderer
+		shot      export.Shot
+		want      string
+		wantWidth int
+		wantErr   error
+	}{
+		{"페이지를 렌더해 찍고 정한 너비를 알려준다", fakeRenderer{}, export.Shot{Page: "a.html", MaxHeight: 4000, Timeout: time.Second}, "a.html@1280x4000", 1280, nil},
+		{"Chrome 이 없으면 찍지 않고 이유를 알린다", nil, export.Shot{Page: "a.html", Timeout: time.Second}, "", 0, export.ErrNoRenderer},
+		{"페이지가 아니면 찍지 않는다", fakeRenderer{}, export.Shot{Page: "notes.txt", Timeout: time.Second}, "", 0, project.ErrNotPage},
+		{"제한 시간 안에 찍지 못하면 멈춘다", slowRenderer{}, export.Shot{Page: "a.html", Timeout: time.Millisecond}, "", 1280, context.DeadlineExceeded},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, _ := projecttest.New(t, map[string]string{"a.html": "a", "notes.txt": "n"})
+			got, width, err := export.PNG(t.Context(), p, tt.renderer, tt.shot)
+			if string(got) != tt.want || width != tt.wantWidth || !errors.Is(err, tt.wantErr) {
+				t.Errorf("PNG(%+v) = %q, %d, %v; want %q, %d, %v", tt.shot, got, width, err, tt.want, tt.wantWidth, tt.wantErr)
 			}
 		})
 	}

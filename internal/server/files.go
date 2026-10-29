@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"hunsu/internal/chat"
+	"hunsu/internal/export"
 	"hunsu/internal/history"
 	"hunsu/internal/project"
 	"hunsu/internal/render"
@@ -28,7 +29,7 @@ var errorStatus = []struct {
 	{project.ErrTooLarge, http.StatusRequestEntityTooLarge, "too-large"},
 	{project.ErrNotPage, http.StatusNotFound, "not-page"},
 	{render.ErrWidth, http.StatusBadRequest, "width"},
-	{errNoRenderer, http.StatusNotImplemented, "no-chrome"},
+	{export.ErrNoRenderer, http.StatusNotImplemented, "no-chrome"},
 	{errBadID, http.StatusBadRequest, "bad-id"},
 	{fs.ErrNotExist, http.StatusNotFound, "not-found"},
 	{fs.ErrExist, http.StatusConflict, "exists"},
