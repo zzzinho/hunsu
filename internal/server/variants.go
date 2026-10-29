@@ -8,7 +8,6 @@ import (
 	"strconv"
 
 	"hunsu/internal/chat"
-	"hunsu/internal/llm"
 )
 
 func (s *Server) sendVariants(w http.ResponseWriter, r *http.Request) {
@@ -17,17 +16,11 @@ func (s *Server) sendVariants(w http.ResponseWriter, r *http.Request) {
 		Count int `json:"count"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeError(w, err)
 		return
 	}
 	stream := &eventStream{w: w}
-	err := s.chat.SendVariants(r.Context(), in.Turn, in.Count, stream.send)
-	switch {
-	case err != nil && !stream.started:
-		writeError(w, err)
-	case err != nil:
-		stream.send(chat.Event{Event: llm.Event{Kind: errorKind, Text: err.Error()}})
-	}
+	stream.finish(s.chat.SendVariants(r.Context(), in.Turn, in.Count, stream.send))
 }
 
 func (s *Server) variants(w http.ResponseWriter, r *http.Request) {

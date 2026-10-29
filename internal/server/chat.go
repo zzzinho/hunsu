@@ -12,17 +12,11 @@ import (
 func (s *Server) sendChat(w http.ResponseWriter, r *http.Request) {
 	var turn chat.Turn
 	if err := json.NewDecoder(r.Body).Decode(&turn); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeError(w, err)
 		return
 	}
 	stream := &eventStream{w: w}
-	err := s.chat.Send(r.Context(), turn, stream.send)
-	switch {
-	case err != nil && !stream.started:
-		writeError(w, err)
-	case err != nil:
-		stream.send(chat.Event{Event: llm.Event{Kind: errorKind, Text: err.Error()}})
-	}
+	stream.finish(s.chat.Send(r.Context(), turn, stream.send))
 }
 
 const errorKind = "error"
@@ -68,4 +62,15 @@ func (e *eventStream) send(event chat.Event) {
 	data, _ := json.Marshal(event)
 	fmt.Fprintf(e.w, "data: %s\n\n", data)
 	http.NewResponseController(e.w).Flush()
+}
+
+// finish 는 실패를 알린다. 이벤트를 보내기 전이면 상태 코드로, 보낸 뒤면 스트림의 error 이벤트로.
+func (e *eventStream) finish(err error) {
+	switch {
+	case err == nil:
+	case !e.started:
+		writeError(e.w, err)
+	default:
+		e.send(chat.Event{Event: llm.Event{Kind: errorKind, Text: err.Error()}})
+	}
 }
