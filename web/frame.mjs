@@ -1,6 +1,6 @@
 import { selectorFor } from './selector.mjs';
 import { isDrag, panPosition } from './tools.mjs';
-import { HIDDEN_TEXT } from './textedit.mjs';
+import { HIDDEN_TEXT, editEnd, editableText, occurrenceIn } from './textedit.mjs';
 
 // 디자인 파일이 아니라 렌더된 문서에만 넣는다. 페이지 CSS 가 덮어쓰지 못하게 id 선택자로 지정한다.
 const OVERLAY_CSS = `
@@ -61,19 +61,14 @@ export function createFrameTools(frame, { onPick, onKey, onZoom, onEditText, can
     onPick({ selector, html: element.outerHTML }, true);
   }
 
-  function editableText(element) {
-    const [node, ...rest] = element.childNodes;
-    return node?.nodeType === Node.TEXT_NODE && !rest.length && node.data.trim() ? node : null;
-  }
-
   function occurrenceOf(node) {
-    const key = node.data.trim();
     const walker = doc().createTreeWalker(doc().documentElement, NodeFilter.SHOW_TEXT);
-    let count = 0;
-    for (let other = walker.nextNode(); other && other !== node; other = walker.nextNode()) {
-      if (other.data.trim() === key && !other.parentElement?.closest(HIDDEN_TEXT.join(','))) count++;
+    const texts = [];
+    for (let other = walker.nextNode(); other; other = walker.nextNode()) {
+      texts.push({ text: other.data, hidden: Boolean(other.parentElement?.closest(HIDDEN_TEXT.join(','))) });
+      if (other === node) break;
     }
-    return count;
+    return occurrenceIn(texts, texts.length - 1);
   }
 
   function onEditKey(event) {
@@ -87,7 +82,7 @@ export function createFrameTools(frame, { onPick, onKey, onZoom, onEditText, can
   }
 
   function startEdit(element) {
-    const node = editableText(element);
+    const node = editableText(element.childNodes);
     if (!node || !canEdit()) return;
     editing = { element, text: node.data, occurrence: occurrenceOf(node) };
     element.setAttribute('contenteditable', 'plaintext-only');
@@ -106,12 +101,11 @@ export function createFrameTools(frame, { onPick, onKey, onZoom, onEditText, can
     element.removeAttribute('contenteditable');
     delete element.dataset.hunsuEditing;
     const value = element.textContent;
-    const changed = commit && value.trim() !== text.trim();
-    if (!commit) element.textContent = text;
-    else if (changed) onEditText({ text, occurrence, value });
-    // 반영한 문구는 저장되면서 파일 변경으로 다시 새로고침된다.
-    if (reloadAfterEdit && !changed) win().location.reload();
+    const end = editEnd({ commit, text, value, reloadPending: reloadAfterEdit });
     reloadAfterEdit = false;
+    if (end.restore) element.textContent = text;
+    if (end.save) onEditText({ text, occurrence, value });
+    if (end.reload) win().location.reload();
   }
 
   // 문구를 고치는 동안 외부 에이전트가 파일을 바꿔도 고치던 문구를 날리지 않게 끝날 때까지 미룬다.

@@ -75,15 +75,34 @@ function textSegments(source) {
   return segments;
 }
 
+const sameText = (a, b) => a.trim() === b.trim();
+
+// 렌더 문서의 문구 노드 목록({ text, hidden })에서 index 번째가 같은 문구 중 몇 번째인지. replaceText 가 원본에서 같은 기준으로 찾는다.
+export const occurrenceIn = (texts, index) =>
+  texts.slice(0, index).filter(({ text, hidden }) => !hidden && sameText(text, texts[index].text)).length;
+
 // 렌더 문서에서 같은 문구 중 occurrence 번째인 문구를 원본에서 찾아 바꾼다. 찾지 못하면 null.
 export function replaceText(source, { text, occurrence, value }, decode) {
-  const key = text.trim();
-  if (!key) return null;
+  if (!text.trim()) return null;
   const target = textSegments(source)
-    .filter(({ start, end }) => decode(source.slice(start, end)).trim() === key)[occurrence];
+    .filter(({ start, end }) => sameText(decode(source.slice(start, end)), text))[occurrence];
   if (!target) return null;
   const raw = source.slice(target.start, target.end);
   const lead = raw.match(/^\s*/)[0];
   const trail = raw.slice(lead.length).match(/\s*$/)[0];
   return source.slice(0, target.start) + lead + escapeText(value.trim()) + trail + source.slice(target.end);
+}
+
+const TEXT_NODE = 3;
+
+// 문구 하나만 가진 요소만 고친다. 그 문구 노드를 돌려준다.
+export function editableText(childNodes) {
+  const [node, ...rest] = childNodes;
+  return node?.nodeType === TEXT_NODE && !rest.length && node.data.trim() ? node : null;
+}
+
+// 반영한 문구는 저장되면서 파일 변경으로 새로고침되므로, 고치는 동안 미룬 새로고침은 저장하지 않을 때만 한다.
+export function editEnd({ commit, text, value, reloadPending }) {
+  const save = commit && !sameText(value, text);
+  return { restore: !commit, save, reload: reloadPending && !save };
 }
