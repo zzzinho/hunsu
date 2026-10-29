@@ -91,9 +91,9 @@ hunsu 는 특정 LLM·에이전트를 전제하지 않는다. `claude -p`, `code
 
 **계약** (`internal/llm`)
 
-- `Run(ctx, Request, emit)`: `Request.Dir` 의 파일을 직접 고치고, 공통 이벤트(start·think·read·write·answer·tool·retry·reply·fail)로 진행을 알린다. 대화 ID 는 `Started` 의 `SessionID` 로 알리고 다음 `Request.SessionID` 로 받는다. ctx 취소 시 멈춘다.
+- `Run(ctx, Request, emit)`: `Request.Dir` 의 파일을 직접 고치고, 공통 이벤트(start·think·read·write·answer·tool·retry·reply·fail)로 진행을 알린다. 대화 ID 는 `Started` 의 `SessionID` 로 알리고 다음 `Request.SessionID` 로 받는다. 이어갈 대화가 없으면 `Started` 없이 실패하고, hunsu 는 그 대화를 잊어 다음 요청을 새 대화로 보낸다(폴더를 다른 컴퓨터로 옮긴 경우). ctx 취소 시 멈춘다.
 - `Models()`: 고를 수 있는 모델. 첫 번째가 기본. 비면 화면이 선택을 숨긴다.
-- 도구: hunsu 가 LLM 에게 주는 도구는 MCP 서버(`/mcp/render`, 화면 확인 도구만)로 건넨다. provider 는 요청마다 `Request.Tools`(`llm.MCPServer`) 로 받아 붙이고, 쓰는 동안 `tool` 이벤트로 알린다. Chrome 이 없으면 건네지 않는다.
+- 도구: hunsu 가 LLM 에게 주는 도구는 MCP 서버(`/mcp/render`, 화면 확인 도구만)로 건넨다. provider 는 요청마다 `Request.Tools`(`llm.MCPServer`) 로 받아 붙이고, 쓰는 동안 `tool` 이벤트로 알린다. Chrome 이 없으면 건네지 않는다. 토큰은 실행 인자가 아니라 환경 변수(`HUNSU_MCP_TOKEN`)로 넘긴다. 인자는 다른 사용자도 `ps` 로 본다 (11).
 - 프롬프트 조립, 동시 실행 막기, 스냅샷, 직접 고친 파일 알림은 `internal/chat` 이 맡는다.
 
 **추가 방법**
@@ -127,7 +127,7 @@ claude -p [--resume <id>] --safe-mode --restricted --strict-mcp-config
 
 **진행 표시**: 단계, 회전 표시, 경과 시간. 쓰는 중에는 1KB 마다 크기를 알린다. 이벤트가 없는 구간(opus 17초)에도 시간이 올라간다.
 
-**실행 규칙**: 프로젝트당 하나만 실행한다. 실행 중에는 입력·에디터·되돌리기를 잠근다. 보내기 전에 에디터를 저장한다. 취소하면 1초 안에 프로세스를 끝낸다.
+**실행 규칙**: 프로젝트당 하나만 실행한다. 실행 중에는 입력·에디터·되돌리기를 잠근다. 보내기 전에 에디터를 저장한다. 취소하면 1초 안에 프로세스를 끝낸다. provider 는 따로 프로세스 그룹으로 띄워 취소할 때 그것이 띄운 셸 명령까지 끝낸다. 그래서 터미널의 Ctrl+C 를 받지 않으므로, hunsu 가 Ctrl+C·SIGTERM·SIGHUP 으로 끝날 때 실행 중인 요청을 취소하고 끝나기를 기다린다.
 
 **프롬프트**
 
@@ -296,6 +296,21 @@ claude -p [--resume <id>] --safe-mode --restricted --strict-mcp-config
 | MCP 도구 | 기본은 승인이 필요해 exec 에서 거부된다. `default_tools_approval_mode="approve"` 로 된다. 이미지 결과를 읽는다 |
 | 실패 | `turn.failed` 를 보내고 종료 코드는 0 이다 |
 | 모델 | gpt-5.6-sol·terra·luna, gpt-5.5 모두 된다. 짧은 답 5~7초 |
+
+**MCP 토큰 넘기기** (2026-10-30, claude 2.1.312, codex-cli 0.164.0)
+
+| 질문 | 결과 |
+|---|---|
+| 실행 인자·환경 변수를 누가 보나 | `ps -axww` 는 다른 사용자 프로세스의 인자도 보인다. `ps -E` 는 실제 사용자가 같은 프로세스의 환경 변수만 보인다 |
+| claude | `--mcp-config` 안의 `${HUNSU_MCP_TOKEN}` 을 환경 변수 값으로 바꿔 헤더에 넣는다 |
+| codex | `mcp_servers.<이름>.bearer_token_env_var` 로 된다. LLM 이 실행하는 셸 명령도 그 변수를 보므로(`TOKEN` 이 든 이름도) `shell_environment_policy.exclude` 로 뺀다 |
+
+**이어갈 대화가 없을 때** (2026-10-30, claude 2.1.312, codex-cli 0.164.0)
+
+| CLI | 결과 |
+|---|---|
+| `claude -p --resume <없는 ID>` | `system/init` 없이 "No conversation found with session ID" 와 `result`(`is_error`) |
+| `codex exec resume <없는 ID>` | `thread.started` 없이 "no rollout found for thread id" |
 
 **답변 언어** (2026-10-12): 한국어 디자인 파일에 영어로 요청하면 opus 는 영어로, haiku 는 한국어로 답할 때가 있다. 빈 폴더에서는 둘 다 요청의 언어로 답한다.
 

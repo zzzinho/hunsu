@@ -2,8 +2,11 @@ package claude_test
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -13,16 +16,20 @@ import (
 
 func TestCLI_Run(t *testing.T) {
 	tests := []struct {
-		name    string
-		script  string
-		prompt  string
+		name   string
+		script string
+		prompt string
+		tools  *llm.MCPServer
+		// child 는 스크립트가 띄운 하위 프로세스의 PID 를 적는 파일이다. Run 이 끝난 뒤 그 프로세스가 남아 있으면 안 된다.
+		child   string
 		want    string
 		wantErr string
 	}{
-		{"claude 출력을 진행 이벤트로 바꿔 전달한다", "edit.sh", "", "start write write:a.html reply:고쳤습니다", ""},
-		{"프롬프트를 표준 입력으로 넘긴다", "echo.sh", "-로 시작하는 요청", "reply:-로 시작하는 요청", ""},
-		{"claude 가 실패하면 표준 에러를 담아 알린다", "fail.sh", "", "", "boom"},
-		{"취소하면 하위 프로세스가 남아 있어도 곧바로 멈춘다", "hang.sh", "", "", "claude failed"},
+		{"claude 출력을 진행 이벤트로 바꿔 전달한다", "edit.sh", "", nil, "", "start write write:a.html reply:고쳤습니다", ""},
+		{"프롬프트를 표준 입력으로 넘긴다", "echo.sh", "-로 시작하는 요청", nil, "", "reply:-로 시작하는 요청", ""},
+		{"hunsu 도구의 토큰은 환경 변수로 넘긴다", "token.sh", "", hunsuTools, "", "reply:secret-token", ""},
+		{"claude 가 실패하면 표준 에러를 담아 알린다", "fail.sh", "", nil, "", "", "boom"},
+		{"취소하면 claude 가 띄운 하위 프로세스까지 멈춘다", "hang.sh", "", nil, "child.pid", "", "claude failed"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -32,13 +39,14 @@ func TestCLI_Run(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 			defer cancel()
+			dir := t.TempDir()
 			var events []string
-			start := time.Now()
-			err = claude.CLI{Path: path}.Run(ctx, llm.Request{Dir: t.TempDir(), Prompt: tt.prompt},
+			err = claude.CLI{Path: path}.Run(ctx, llm.Request{Dir: dir, Prompt: tt.prompt, Tools: tt.tools},
 				func(e llm.Event) { events = append(events, e.String()) })
 			got := strings.Join(events, " ")
-			if got != tt.want || !errorContains(err, tt.wantErr) || time.Since(start) > 3*time.Second {
-				t.Errorf("Run() = %q, %v (%s 걸림); want %q, 에러 %q 포함", got, err, time.Since(start), tt.want, tt.wantErr)
+			left := tt.child != "" && running(t, filepath.Join(dir, tt.child))
+			if got != tt.want || !errorContains(err, tt.wantErr) || left {
+				t.Errorf("Run() = %q, %v, 하위 프로세스 남음 %v; want %q, 에러 %q 포함", got, err, left, tt.want, tt.wantErr)
 			}
 		})
 	}
@@ -85,6 +93,27 @@ func TestCLI_Models(t *testing.T) {
 			}
 		})
 	}
+}
+
+// running 은 pidFile 에 적힌 프로세스가 아직 살아 있는지다. 끝난 프로세스가 거둬질 때까지 잠시 기다려 본다.
+// 살아 있으면 테스트가 남기지 않게 끝낸다.
+func running(t *testing.T, pidFile string) bool {
+	t.Helper()
+	data, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if syscall.Kill(pid, 0) != nil {
+			return false
+		}
+	}
+	syscall.Kill(pid, syscall.SIGKILL)
+	return true
 }
 
 func errorContains(err error, want string) bool {
