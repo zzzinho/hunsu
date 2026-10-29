@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -41,6 +42,9 @@ func (c CLI) Run(ctx context.Context, req llm.Request, emit func(llm.Event)) err
 	cmd := exec.CommandContext(ctx, c.Path, Args(req)...)
 	cmd.Dir = req.Dir
 	cmd.Stdin = strings.NewReader(req.Prompt)
+	if req.Tools != nil {
+		cmd.Env = append(os.Environ(), tokenEnv+"="+req.Tools.Token)
+	}
 	var decoder Decoder
 	var failure string
 	cmd.Stdout = llm.Lines(func(line []byte) {

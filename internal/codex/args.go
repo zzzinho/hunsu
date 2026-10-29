@@ -6,6 +6,9 @@ import (
 	"hunsu/internal/llm"
 )
 
+// tokenEnv 는 hunsu 도구 서버의 토큰을 넘기는 환경 변수다. 인자는 다른 사용자도 ps 로 보지만 환경 변수는 같은 사용자만 본다.
+const tokenEnv = "HUNSU_MCP_TOKEN"
+
 func Args(r llm.Request) []string {
 	args := []string{"exec"}
 	if r.SessionID != "" {
@@ -22,9 +25,11 @@ func Args(r llm.Request) []string {
 		server := "mcp_servers." + r.Tools.Name
 		args = append(args,
 			"-c", server+".url="+tomlString(r.Tools.URL),
-			"-c", server+".http_headers={Authorization="+tomlString("Bearer "+r.Tools.Token)+"}",
+			"-c", server+".bearer_token_env_var="+tomlString(tokenEnv),
 			// exec 는 승인을 물을 수 없어서, 승인하지 않은 MCP 도구 호출은 거부된다.
 			"-c", server+`.default_tools_approval_mode="approve"`,
+			// codex 는 LLM 이 실행하는 셸 명령에도 환경 변수를 물려준다 (PLAN.md 11).
+			"-c", "shell_environment_policy.exclude=["+tomlString(tokenEnv)+"]",
 		)
 	}
 	if r.Model != "" {

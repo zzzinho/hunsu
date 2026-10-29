@@ -8,7 +8,7 @@ import (
 	"hunsu/internal/llm"
 )
 
-var hunsuTools = &llm.MCPServer{Name: "hunsu", URL: "http://127.0.0.1:7777/mcp/render", Token: "t"}
+var hunsuTools = &llm.MCPServer{Name: "hunsu", URL: "http://127.0.0.1:7777/mcp/render", Token: "secret-token"}
 
 func TestArgs(t *testing.T) {
 	tests := []struct {
@@ -24,7 +24,9 @@ func TestArgs(t *testing.T) {
 		{"명령은 디자인 폴더에만 쓸 수 있는 샌드박스에서 실행한다", llm.Request{}, `-c sandbox_mode="workspace-write"`, ""},
 		{"지시문은 developer_instructions 로 넘긴다", llm.Request{SystemPrompt: "규칙\n\"따옴표\""}, `-c developer_instructions="규칙\n\"따옴표\""`, ""},
 		{"hunsu 가 건넨 MCP 서버를 붙이고 그 도구를 자동으로 승인한다", llm.Request{Tools: hunsuTools},
-			`-c mcp_servers.hunsu.url="http://127.0.0.1:7777/mcp/render" -c mcp_servers.hunsu.http_headers={Authorization="Bearer t"} -c mcp_servers.hunsu.default_tools_approval_mode="approve"`, ""},
+			`-c mcp_servers.hunsu.url="http://127.0.0.1:7777/mcp/render" -c mcp_servers.hunsu.bearer_token_env_var="HUNSU_MCP_TOKEN" -c mcp_servers.hunsu.default_tools_approval_mode="approve"`, ""},
+		{"MCP 토큰은 다른 사용자도 볼 수 있는 인자에 넣지 않는다", llm.Request{Tools: hunsuTools}, "", "secret-token"},
+		{"LLM 이 실행하는 명령에는 MCP 토큰을 넘기지 않는다", llm.Request{Tools: hunsuTools}, `-c shell_environment_policy.exclude=["HUNSU_MCP_TOKEN"]`, ""},
 		{"MCP 서버를 받지 않으면 붙이지 않는다", llm.Request{}, "", "mcp_servers"},
 		{"모델을 고르면 그 모델을 쓴다", llm.Request{Model: "gpt-5.6-luna"}, "-m gpt-5.6-luna", ""},
 		{"세션을 이으면 세션 ID 다음에 표준 입력을 프롬프트로 받는다", llm.Request{SessionID: "t1", Prompt: "비밀 요청"}, "t1 -", "비밀 요청"},
