@@ -1,9 +1,9 @@
 import { modeOf, openFile, pageFileName, pageFromPath, reactionTo, watchList } from './view.mjs';
 import { DEFAULT_SIZES, keyDelta, resize, togglePanel } from './layout.mjs';
-import { frameBox, zoomBy, zoomForKey, zoomStep, zoomText } from './zoom.mjs';
+import { frameBox, zoomBy, zoomStep, zoomText } from './zoom.mjs';
 import { elapsedText, parseSSE, stepText, variantsText } from './chat.mjs';
 import { createFrameTools } from './frame.mjs';
-import { toolForKey } from './tools.mjs';
+import { keyAction } from './keys.mjs';
 import { replaceText } from './textedit.mjs';
 import { exportURL, filenameOf } from './download.mjs';
 import { timeText, versionLabel } from './versions.mjs';
@@ -581,26 +581,14 @@ function setZoom(next) {
 
 const isTyping = (target) => Boolean(target?.closest?.('input, textarea, select, [contenteditable], .CodeMirror'));
 
+const keyHandlers = { zoom: setZoom, panel: switchPanel, tool: setTool, clear: () => frameTools.clear() };
+
 function handleKey(event) {
-  if (event.target?.closest?.('dialog')) return;
-  if (event.metaKey || event.ctrlKey) {
-    const nextZoom = zoomForKey(event.key, zoom);
-    if (event.key === '\\') switchPanel('focus');
-    else if (nextZoom !== null) setZoom(nextZoom);
-    else return;
-    event.preventDefault();
-    return;
-  }
-  if (event.altKey || isTyping(event.target)) return;
-  if (event.key === 'Escape') {
-    frameTools.clear();
-    return;
-  }
-  const tool = toolForKey(event.key);
-  if (tool) {
-    event.preventDefault();
-    setTool(tool);
-  }
+  const action = keyAction(event, { zoom, typing: isTyping(event.target), dialog: Boolean(event.target?.closest?.('dialog')) });
+  if (!action) return;
+  event.preventDefault();
+  const [name, value] = action;
+  keyHandlers[name](value);
 }
 
 function connectResizer(handle) {
