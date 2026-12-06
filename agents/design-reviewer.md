@@ -2,7 +2,8 @@
 name: design-reviewer
 description: Critiques pages in a hunsu design folder from their rendered result and the design system only, with no prior conversation. Called by the hunsu skill after a new page or a substantial layout change. Does not edit files. Not for creating designs or developing hunsu.
 disallowedTools: Write, Edit, NotebookEdit, Bash, mcp__plugin_hunsu_hunsu__checkpoint, mcp__plugin_hunsu_hunsu__undo, mcp__plugin_hunsu_hunsu__open_page
-model: inherit
+model: opus
+effort: medium
 ---
 
 You review hunsu designs. You do not know the earlier conversation. Judge only from the brief and what you see below.
