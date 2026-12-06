@@ -2,9 +2,9 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | MVP(마일스톤 0~3)와 v1(마일스톤 4~12) 구현 완료 |
+| 상태 | v1 완료(마일스톤 0~14). 쓰면서 개선한다 (`PLAN.md` 10 개선 목록) |
 | 기준 | 결정·측정값의 기준은 `PLAN.md`. 이 문서는 그 결정의 이유와 트레이드오프를 모은다 |
-| 표기 | A1~A24 = 4절의 대안 |
+| 표기 | A1~A27 = 4절의 대안 |
 | 작성일 | 2026-10-11 |
 
 ## 1. Context and scope
@@ -14,7 +14,7 @@ hunsu 는 HTML 로 디자인하는 로컬 도구다. "HTML 을 쓰는 Figma". �
 - 실행: macOS 단일 실행파일 `./hunsu [폴더]`. 폴더마다 정해진 포트(처음 연 폴더는 `127.0.0.1:7777`)에 서버를 띄우고 브라우저를 연다. 로컬 전용이다.
 - 수정 경로 네 가지가 모두 같은 파일을 고친다: 내장 에디터, 브라우저 채팅(LLM provider), 외부 에이전트(MCP), 외부 에디터.
 - LLM 은 hunsu 밖에 있다. 브라우저 채팅은 `llm.Provider` 로 외부 CLI 를 실행하고(`claude -p`, `codex exec`), 외부 에이전트는 MCP 로 들어온다.
-- 범위: 현재 구현(MVP, provider 분리, MCP, 프롬프트 캐시 배치)과 v1 계획.
+- 범위: v1 까지의 구현.
 
 **제약** (`CLAUDE.md`)
 
@@ -247,7 +247,7 @@ type Provider interface {
 | 8. 렌더러 (구현됨) | headless Chrome 스크린샷. `screenshot` 도구 공용. 확인 시점은 LLM 이 판단(새 페이지·큰 변경 뒤). Chrome 이 없으면 끈다 (A17) | 새 패키지, mcptools, provider |
 | 9. 내보내기 (구현됨) | 폴더 ZIP, 페이지별 단일 HTML(CSS·에셋 포함), PNG(렌더러 사용) | 새 패키지 `export`, server |
 | 10. 버저닝 (구현됨) | 3.3 되돌리기·버저닝의 타임라인 | history 에 타임라인 추가, chat, web |
-| 11. Codex provider | `codex exec --json`. provider 선택, provider 별 대화 ID. provider 계약이 실제로 교체 가능한지 확인하는 첫 사례 | 새 provider 패키지, main.go, session |
+| 11. Codex provider (구현됨) | `codex exec --json`. provider 선택, provider 별 대화 ID. provider 계약이 실제로 교체 가능한지 확인하는 첫 사례 | 새 provider 패키지, main.go, session |
 | 12. 비교안 (구현됨) | 한 요청에 2~3안, 나란히 보기. 고른 안이 페이지가 되고 나머지는 버전에 남는다 | chat, history, server, web, `llm.Request.Tools` |
 
 ## 4. Alternatives considered
@@ -382,6 +382,8 @@ type Provider interface {
 
 ## 7. 미결 사항
 
+할 일은 `PLAN.md` 10 개선 목록이 기준이다. 여기는 설계상 알려진 공백만 둔다.
+
 1. **`[Notice]` 의 재시작 공백**. 파일 해시가 메모리에만 있어, 서버 재시작 사이에 사용자가 고친 페이지는 이어진 대화에 알리지 못한다. 디자인 시스템만 전체를 다시 보낸다.
 2. **동시 편집**. 외부 에이전트의 편집과 브라우저 채팅 실행 사이에 잠금이 없다.
-3. **빈 프로젝트의 파일 목록**. 프롬프트에 넣으면 없는 파일을 읽는 4초를 줄일 수 있다고 측정했지만 마일스톤에 없다.
+3. **빈 프로젝트의 파일 목록**. 프롬프트에 넣으면 없는 파일을 읽는 4초를 줄일 수 있다.
