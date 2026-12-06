@@ -185,7 +185,9 @@ claude -p [--resume <id>] --safe-mode --restricted --strict-mcp-config
 - `.claude-plugin/marketplace.json`(`"source": "."`), `plugin.json`. MCP 서버는 `plugin.json` 안에 둔다. 루트 `.mcp.json` 은 이 저장소를 연 Claude Code 가 프로젝트 MCP 로 읽는다.
 - MCP: `${CLAUDE_PLUGIN_ROOT}/bin/hunsu mcp -dir ${CLAUDE_PROJECT_DIR}`. 플러그인의 `bin/` 은 셸 PATH 에만 들어가고 MCP 명령에서는 찾지 못한다 (11).
 - `bin/hunsu`: 셸 스크립트. 빌드한 실행파일이 없거나 소스가 더 새로우면 `~/Library/Caches/hunsu/` 에 `go build` 한 뒤 실행한다. Go 가 없으면 설치 방법을 알린다.
-- `skills/hunsu/SKILL.md`: 언제 쓰는지와 `folder` 를 고르는 법. 작업 순서·디자인 규칙은 MCP 안내문에 이미 있어 되풀이하지 않는다.
+- `skills/hunsu/SKILL.md`: 언제 쓰는지, `folder` 를 고르는 법, 렌더 확인(데스크톱과 모바일 390), 리뷰어를 부르는 때와 브리프. 작업 순서·디자인 규칙은 MCP 안내문에 이미 있어 되풀이하지 않는다.
+- `agents/design-reviewer.md`: 앞선 대화 없이 렌더 결과와 디자인 시스템만 보고 비평한다. 메인 세션이 대화·판단·수정을 맡고, 리뷰어는 새 맥락에서 브리프만 받는다. 브리프에 메인 세션의 평가·고친 내역을 넣지 않는다(같은 결론으로 끌려가지 않게). 새 페이지나 큰 레이아웃 변경 뒤에만 부른다.
+- 리뷰어는 파일 쓰기 도구와 `checkpoint`·`undo`·`open_page` 를 `disallowedTools` 로 막는다. 사용자의 되돌리기 기록과 브라우저 화면을 바꾸기 때문이다. 플러그인이 MCP 서버를 가져 서버 이름이 고정되므로 도구 이름으로 막을 수 있다. 이름 형식(`mcp__plugin_hunsu_hunsu__<도구>` 로 예상)과 리뷰어가 `screenshot` 을 부를 수 있는지는 구현 때 확인해 11 에 남긴다.
 - `plugin.json` 의 `version` 은 태그와 같게 둔다. 올려야 사용자에게 업데이트가 간다.
 
 ## 8. 화면
@@ -232,7 +234,7 @@ claude -p [--resume <id>] --safe-mode --restricted --strict-mcp-config
 
 **v1 이후**
 
-- [ ] 15. Claude Code 플러그인: `hunsu mcp` 중계, 플러그인·마켓플레이스, 사용법 스킬 (7)
+- [ ] 15. Claude Code 플러그인: `hunsu mcp` 중계, 플러그인·마켓플레이스, 사용법 스킬, 디자인 리뷰어 에이전트 (7). 스킬·에이전트 초안은 있다
 - [x] 14. 여러 폴더 동시 실행: 폴더별 고정 포트, 같은 폴더를 다시 실행하면 떠 있는 화면 열기 (3, 7)
 - [x] 13. 동시 작업: 외부 에이전트와 사용자가 함께 고쳐도 작업이 말없이 사라지지 않는다. 파일 목록 변경 알림, 저장 충돌 감지와 선택, 텍스트 수정 중 새로고침 미룸, 되돌리기 전 버전 (7)
 
