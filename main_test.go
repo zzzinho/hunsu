@@ -16,7 +16,7 @@ import (
 )
 
 func TestParseArgs(t *testing.T) {
-	defaults := options{dir: ".", open: true}
+	defaults := options{dir: "design", create: true, open: true}
 	tests := []struct {
 		name       string
 		args       []string
@@ -24,8 +24,10 @@ func TestParseArgs(t *testing.T) {
 		wantErr    error
 		wantOutput string
 	}{
-		{"폴더를 생략하면 현재 디렉터리를 연다", nil, defaults, nil, ""},
-		{"폴더를 인자로 받는다", []string{"designs"}, options{dir: "designs", open: true}, nil, ""},
+		{"폴더를 생략하면 ./design 을 열고, 없으면 만든다", nil, defaults, nil, ""},
+		{"옵션만 주고 폴더를 생략해도 ./design 을 연다", []string{"-no-open"}, options{dir: "design", create: true}, nil, ""},
+		{"폴더를 인자로 받고, 없어도 만들지 않는다", []string{"designs"}, options{dir: "designs", open: true}, nil, ""},
+		{"현재 디렉터리는 . 으로 연다", []string{"."}, options{dir: ".", open: true}, nil, ""},
 		{"폴더 앞의 옵션을 읽는다", []string{"-port", "8888", "designs"}, options{dir: "designs", port: 8888, open: true}, nil, ""},
 		{"폴더 뒤의 옵션도 읽는다", []string{"designs", "-no-open", "-provider", "codex"}, options{dir: "designs", provider: "codex"}, nil, ""},
 		{"폴더를 둘 이상 주면 거부한다", []string{"a", "-no-open", "b"}, options{}, errTooManyFolders, ""},

@@ -47,6 +47,7 @@ var webFiles embed.FS
 
 type options struct {
 	dir      string
+	create   bool
 	port     int
 	open     bool
 	provider string
@@ -55,11 +56,14 @@ type options struct {
 
 var errTooManyFolders = errors.New("give one folder")
 
+// 폴더를 주지 않았을 때 여는 폴더. 프로젝트 저장소 안에서 실행해도 소스와 디자인 파일이 섞이지 않게 하위 폴더를 쓴다.
+const defaultDir = "design"
+
 func parseArgs(args []string, output io.Writer) (options, error) {
 	flags := flag.NewFlagSet("hunsu", flag.ContinueOnError)
 	flags.SetOutput(output)
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: hunsu [flags] [folder]\n\nServes the design folder (default: the current directory). Flags may come before or after the folder.\n\nFlags:")
+		fmt.Fprintln(output, "Usage: hunsu [flags] [folder]\n\nServes the design folder (default: ./design, created if missing). Flags may come before or after the folder.\n\nFlags:")
 		flags.PrintDefaults()
 	}
 	noOpen := flags.Bool("no-open", false, "do not open the browser")
@@ -69,7 +73,8 @@ func parseArgs(args []string, output io.Writer) (options, error) {
 	if err := flags.Parse(args); err != nil {
 		return options{}, err
 	}
-	dir := cmp.Or(flags.Arg(0), ".")
+	dir := cmp.Or(flags.Arg(0), defaultDir)
+	create := flags.NArg() == 0
 	// flag 는 첫 위치 인자에서 멈춘다. `hunsu ~/designs -port 8888` 의 옵션을 버리지 않게 폴더 뒤를 다시 읽는다.
 	if flags.NArg() > 0 {
 		if err := flags.Parse(flags.Args()[1:]); err != nil {
@@ -82,7 +87,7 @@ func parseArgs(args []string, output io.Writer) (options, error) {
 		flags.Usage()
 		return options{}, err
 	}
-	return options{dir: dir, port: *port, open: !*noOpen, provider: *providerName, version: *showVersion}, nil
+	return options{dir: dir, create: create, port: *port, open: !*noOpen, provider: *providerName, version: *showVersion}, nil
 }
 
 func main() {
@@ -97,14 +102,19 @@ func main() {
 		fmt.Println("hunsu", version())
 		return
 	}
-	if err := run(opts.dir, opts.port, opts.open, opts.provider); err != nil {
+	if err := run(opts); err != nil {
 		fmt.Fprintln(os.Stderr, "hunsu:", err)
 		os.Exit(1)
 	}
 }
 
-func run(dir string, port int, openBrowser bool, providerName string) error {
-	p, err := project.Open(dir)
+func run(opts options) error {
+	if opts.create {
+		if err := os.MkdirAll(opts.dir, 0o755); err != nil {
+			return err
+		}
+	}
+	p, err := project.Open(opts.dir)
 	if err != nil {
 		return err
 	}
@@ -112,7 +122,7 @@ func run(dir string, port int, openBrowser bool, providerName string) error {
 	claim, running, err := p.Claim()
 	if errors.Is(err, project.ErrRunning) {
 		fmt.Printf("hunsu: already running for %s at %s\n", p.Dir(), running)
-		if openBrowser && running != "" {
+		if opts.open && running != "" {
 			openURL(running, os.Stderr)
 		}
 		return nil
@@ -129,7 +139,7 @@ func run(dir string, port int, openBrowser bool, providerName string) error {
 	if err != nil {
 		return err
 	}
-	ln, err := listen(p.Dir(), port)
+	ln, err := listen(p.Dir(), opts.port)
 	if err != nil {
 		return fmt.Errorf("%w (choose another port with -port)", err)
 	}
@@ -142,7 +152,7 @@ func run(dir string, port int, openBrowser bool, providerName string) error {
 	if renderer != nil {
 		tools = &llm.MCPServer{Name: "hunsu", URL: url + "mcp/render", Token: token}
 	}
-	llmProvider, err := provider(providerName)
+	llmProvider, err := provider(opts.provider)
 	if err != nil {
 		return err
 	}
@@ -170,7 +180,7 @@ func run(dir string, port int, openBrowser bool, providerName string) error {
 			fmt.Printf("%s is %s. Run: %s\n", status.Provider, strings.ReplaceAll(status.Problem, "-", " "), status.Fix)
 		}
 	}()
-	if openBrowser {
+	if opts.open {
 		go openURL(url, os.Stderr)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
