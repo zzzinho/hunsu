@@ -12,8 +12,8 @@ type Policy struct {
 	Hosts []string
 	// Origin 은 요청의 Origin 헤더가 이 서버의 화면인지다. Origin 이 있을 때만 부른다.
 	Origin func(r *http.Request) bool
-	// LinkNavigation 이면 다른 사이트의 링크나 주소창으로 여는 최상위 페이지 이동을 받는다.
-	LinkNavigation bool
+	// LinkEntry 는 다른 사이트의 링크로 열 수 있는 최상위 페이지의 경로다. 비면 다른 사이트에서 온 요청은 모두 거부한다.
+	LinkEntry string
 }
 
 // Guard 는 서버를 다른 웹사이트로부터 지킨다. 사용자가 연 웹사이트는 브라우저를 통해 서버에 닿는다.
@@ -25,7 +25,7 @@ func (p Policy) Guard(next http.Handler) http.Handler {
 			http.Error(w, "unknown host", http.StatusForbidden)
 			return
 		}
-		if (r.Header.Get("Origin") != "" && !p.Origin(r)) || (crossSite(r) && !(p.LinkNavigation && topLevelNavigation(r))) {
+		if (r.Header.Get("Origin") != "" && !p.Origin(r)) || (crossSite(r) && !p.linkNavigation(r)) {
 			http.Error(w, "cross-origin request", http.StatusForbidden)
 			return
 		}
@@ -39,8 +39,8 @@ func crossSite(r *http.Request) bool {
 }
 
 // 폼 전송도 navigate 라서 읽기 메서드만 받는다.
-func topLevelNavigation(r *http.Request) bool {
-	return (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
+func (p Policy) linkNavigation(r *http.Request) bool {
+	return p.LinkEntry != "" && r.URL.Path == p.LinkEntry && (r.Method == http.MethodGet || r.Method == http.MethodHead) &&
 		r.Header.Get("Sec-Fetch-Mode") == "navigate" && r.Header.Get("Sec-Fetch-Dest") == "document"
 }
 
@@ -73,6 +73,6 @@ func HostPolicy(hosts []string) Policy {
 			u, err := url.Parse(r.Header.Get("Origin"))
 			return err == nil && (u.Scheme == "http" || u.Scheme == "https") && slices.Contains(hosts, u.Hostname())
 		},
-		LinkNavigation: true,
+		LinkEntry: "/",
 	}
 }
