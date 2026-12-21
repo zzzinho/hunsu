@@ -1,0 +1,95 @@
+package studio_test
+
+import (
+	"io"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"testing/fstest"
+
+	"hunsu/internal/studio"
+	"hunsu/internal/workspace"
+)
+
+type response struct {
+	Status       int
+	ContentType  string
+	CacheControl string
+	Body         string
+}
+
+func TestHandler(t *testing.T) {
+	const plain = "text/plain; charset=utf-8"
+	tests := []struct {
+		name string
+		path string
+		host string
+		want response
+	}{
+		{"화면을 준다", "/", "127.0.0.1:7790", response{200, "text/html; charset=utf-8", "", "<p>화면</p>"}},
+		{"화면의 정적 파일을 준다", "/app.mjs", "127.0.0.1:7790", response{200, "text/javascript; charset=utf-8", "", "export {}"}},
+		{"프로젝트 파일 목록을 JSON 으로 준다", "/api/index", "127.0.0.1:7790", response{200, "application/json", "no-store",
+			`{"instructions":true,"tokens":true,"components":["app-button"],"frames":["home"]}` + "\n"}},
+		{"지침 문서의 원문을 준다", "/project/INSTRUCTIONS.md", "127.0.0.1:7790", response{200, plain, "no-store", "# 지침"}},
+		{"토큰 파일의 원문을 준다", "/project/tokens.css", "127.0.0.1:7790", response{200, plain, "no-store", ":root{}"}},
+		{"컴포넌트 HTML 은 실행되지 않게 글로 준다", "/project/components/app-button.html", "127.0.0.1:7790", response{200, plain, "no-store", "<template>버튼</template>"}},
+		{"프레임 HTML 도 글로 준다", "/project/frames/home.html", "127.0.0.1:7790", response{200, plain, "no-store", "<hunsu-frame></hunsu-frame>"}},
+		{"없는 프로젝트 파일은 404 다", "/project/frames/none.html", "127.0.0.1:7790", response{404, plain, "", "project file not found: frames/none.html\n"}},
+		{"폴더 밖을 가리키는 링크는 읽지 않는다", "/project/frames/leak.html", "127.0.0.1:7790", response{403, plain, "", "project file unreadable: openat frames/leak.html: path escapes from parent\n"}},
+		{"규칙에 맞지 않는 이름은 400 이다", "/project/components/card.html", "127.0.0.1:7790", response{400, plain, "", "not a project file name: \"components/card.html\"\n"}},
+		{"허용하지 않은 호스트 이름의 요청은 거부한다", "/api/index", "evil.test", response{403, plain, "", "unknown host\n"}},
+		{"상태 확인은 호스트 이름과 무관하게 200 이다", "/healthz", "10.0.0.7:7790", response{200, plain, "", "ok\n"}},
+	}
+	h := studio.New(open(t), fstest.MapFS{
+		"index.html": {Data: []byte("<p>화면</p>")},
+		"app.mjs":    {Data: []byte("export {}")},
+	}, []string{"127.0.0.1", "localhost"})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", tt.path, nil)
+			req.Host = tt.host
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			body, _ := io.ReadAll(rec.Body)
+			got := response{rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("Cache-Control"), string(body)}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("GET %s Host=%s = %+v, want %+v", tt.path, tt.host, got, tt.want)
+			}
+		})
+	}
+}
+
+func open(t *testing.T) *workspace.Workspace {
+	t.Helper()
+	dir := t.TempDir()
+	files := map[string]string{
+		"INSTRUCTIONS.md":            "# 지침",
+		"tokens.css":                 ":root{}",
+		"components/app-button.html": "<template>버튼</template>",
+		"frames/home.html":           "<hunsu-frame></hunsu-frame>",
+	}
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	outside := filepath.Join(t.TempDir(), "secret.html")
+	if err := os.WriteFile(outside, []byte("비밀"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "frames", "leak.html")); err != nil {
+		t.Fatal(err)
+	}
+	w, err := workspace.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { w.Close() })
+	return w
+}
