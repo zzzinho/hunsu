@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canvasScale, frameInfo, parseMeta, propStyles, scopeTokens, undefinedTags } from './runtime.mjs';
+import { nestingCycle, parseMeta, propStyles, undefinedTags, violationMessage } from './frame-logic.mjs';
 
 async function table(t, rows, check) {
   for (const [name, ...args] of rows) await t.test(name, () => check(...args));
@@ -24,31 +24,21 @@ test('propStyles', (t) => table(t, [
   ['선언하지 않은 속성은 넘기지 않는다', {}, { remain: '80' }, {}],
 ], (props, attrs, want) => assert.deepEqual(propStyles(props, attrs), want)));
 
-test('scopeTokens', (t) => table(t, [
-  [':root 의 토큰을 프레임 안에만 적용되게 바꾼다', ':root {\n  --space-1: 4px;\n}', ':host {\n  --space-1: 4px;\n}'],
-  ['여러 :root 규칙을 모두 바꾼다', ':root{--a:1}\n@media (prefers-color-scheme: dark) { :root{--a:2} }', ':host{--a:1}\n@media (prefers-color-scheme: dark) { :host{--a:2} }'],
-  ['빈 토큰 파일은 빈 글이다', '', ''],
-], (css, want) => assert.equal(scopeTokens(css), want)));
-
-test('canvasScale', (t) => table(t, [
-  ['프레임이 화면보다 좁으면 그대로 그린다', [393, 360], 32, 2000, 1],
-  ['프레임 줄이 화면보다 넓으면 한 줄에 들어오게 줄인다', [400, 400, 400, 400], 32, 896, 0.5],
-  ['아주 좁은 화면에서도 절반보다 작게 줄이지 않고 줄을 바꾼다', [400, 400, 400, 400], 32, 400, 0.5],
-  ['프레임이 없으면 배율은 1 이다', [], 32, 800, 1],
-], (widths, gap, available, want) => assert.equal(canvasScale(widths, gap, available), want)));
-
 test('undefinedTags', (t) => table(t, [
   ['정의되지 않은 custom element 태그를 한 번씩 정렬해 알린다', ['post-card', 'sys-bar', 'life-line', 'sys-bar', 'div'], ['post-card'], ['life-line', 'sys-bar']],
   ['모두 정의돼 있으면 빈 목록이다', ['post-card', 'span'], ['post-card'], []],
   ['- 가 없는 HTML 태그는 custom element 가 아니다', ['div', 'svg', 'path'], [], []],
 ], (tags, defined, want) => assert.deepEqual(undefinedTags(tags, (tag) => defined.includes(tag)), want)));
 
-test('frameInfo', (t) => table(t, [
-  ['프레임의 이름과 크기를 읽는다', { name: '홈', width: '393', height: '852' }, 'home', { label: '홈 · 393×852', width: 393, height: 852 }],
-  ['이름이 없으면 파일 이름을 쓴다', { width: '360', height: '800' }, 'home', { label: 'home · 360×800', width: 360, height: 800 }],
-  ['크기가 숫자가 아니면 이유와 함께 거부한다', { name: '홈', width: 'wide', height: '852' }, 'home', /width·height 는 양수여야 한다/],
-  ['크기가 없으면 거부한다', { name: '홈' }, 'home', /width·height 는 양수여야 한다/],
-], (attrs, file, want) => {
-  if (want instanceof RegExp) assert.throws(() => frameInfo(attrs, file), want);
-  else assert.deepEqual(frameInfo(attrs, file), want);
-}));
+test('nestingCycle', (t) => table(t, [
+  ['자기 자신을 담는 컴포넌트의 순환을 바깥부터 알린다', 'loop-a', ['loop-a'], ['loop-a', 'loop-a']],
+  ['다른 컴포넌트를 거쳐 돌아오는 순환도 알린다', 'loop-a', ['loop-b', 'loop-a', 'post-card'], ['loop-a', 'loop-b', 'loop-a']],
+  ['같은 컴포넌트를 형제로 여러 번 쓰는 것은 순환이 아니다', 'place-dot', ['post-card'], null],
+  ['프레임에 바로 놓인 컴포넌트는 순환이 아니다', 'post-card', [], null],
+], (tag, hosts, want) => assert.deepEqual(nestingCycle(tag, hosts), want)));
+
+test('violationMessage', (t) => table(t, [
+  ['인라인 이벤트 핸들러를 실행하지 않았다고 알린다', { effectiveDirective: 'script-src-attr', blockedURI: 'inline' }, '스크립트는 실행하지 않는다 (인라인 이벤트 핸들러)'],
+  ['인라인 <script> 와 javascript: 주소는 브라우저가 가르지 않아 함께 알린다', { effectiveDirective: 'script-src-elem', blockedURI: 'inline' }, '스크립트는 실행하지 않는다 (<script>, javascript: 주소)'],
+  ['외부 주소의 자원은 그 주소와 함께 알린다', { effectiveDirective: 'img-src', blockedURI: 'https://cdn.example/a.png' }, '외부 자원은 불러오지 않는다 (https://cdn.example/a.png)'],
+], (event, want) => assert.equal(violationMessage(event), want)));
