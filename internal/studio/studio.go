@@ -23,7 +23,7 @@ func New(ws *workspace.Workspace, ui fs.FS, hosts []string) http.Handler {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte("ok\n"))
 	})
-	mux.Handle("/", server.HostGuard(hosts, guarded))
+	mux.Handle("/", server.HostPolicy(hosts).Guard(guarded))
 	return mux
 }
 
