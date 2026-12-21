@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: hunsu
+  labels:
+    app.kubernetes.io/name: hunsu
+spec:
+  selector:
+    app.kubernetes.io/name: hunsu
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

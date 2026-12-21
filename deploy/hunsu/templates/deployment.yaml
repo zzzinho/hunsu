@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hunsu
+  labels:
+    app.kubernetes.io/name: hunsu
+spec:
+  replicas: 1
+  # 프로젝트 폴더를 다루는 프로세스가 둘이 되지 않게 한다. 배포마다 수 초 끊긴다
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hunsu
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hunsu
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: desktop1
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: hunsu
+          image: {{ required "image must be set" .Values.image | quote }}
+          args: ["serve", "-addr", "0.0.0.0:8080", "-host", {{ required "host must be set" .Values.host | quote }}, "/data"]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: hunsu-data
