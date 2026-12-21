@@ -1,0 +1,4 @@
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
+hunsu-frame { display: flex; flex-direction: column; position: relative; overflow: hidden; height: 100%; }
+:not(:defined) { display: block; min-height: 24px; outline: 2px dashed #d1242f; outline-offset: -2px; }

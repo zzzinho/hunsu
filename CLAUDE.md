@@ -7,7 +7,7 @@ HTML 로 디자인하는 로컬 디자인 도구. 결정과 측정값은 `PLAN.m
 ```bash
 go build -o hunsu .   # 실행파일은 ./hunsu
 go test ./...
-node --test web/
+node --test web/ studio/
 ```
 
 ## 브랜치·커밋

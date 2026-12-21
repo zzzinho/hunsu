@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hunsu-data
+  annotations:
+    # 디자인 원본이 여기 있다. Application 을 지워도 PVC 는 남긴다
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: microk8s-hostpath-retain
+  resources:
+    requests:
+      storage: 1Gi

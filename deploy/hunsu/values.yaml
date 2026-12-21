@@ -1,0 +1,5 @@
+# push 한 이미지를 digest 까지 적는다. 예: oci.wwwlsgh.app/hunsu:2.1.0@sha256:<digest>
+image: ""
+
+# 바꾸면 homeops 의 cloudflare/dns.tf 도 함께 바꾼다
+host: hunsu.wwwlsgh.app

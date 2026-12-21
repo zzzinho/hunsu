@@ -1,0 +1,24 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { display: flex; flex-direction: column; font: 14px/1.4 system-ui, -apple-system, sans-serif; color: #1f2328; background: #e9eaec; }
+
+header { display: flex; align-items: baseline; gap: 12px; padding: 8px 16px; background: #fff; border-bottom: 1px solid #d0d4d9; }
+#status { color: #59636e; }
+
+#problems { margin: 0; padding: 8px 16px 8px 32px; background: #fff4f2; color: #a40e26; border-bottom: 1px solid #f3b8b0; }
+
+#canvas {
+  --gap: 32px;
+  --pad: 24px;
+  flex: 1; overflow: auto;
+  display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start;
+  gap: var(--gap); padding: var(--pad);
+}
+
+.frame-card { display: flex; flex-direction: column; gap: 6px; width: calc(var(--w) * var(--scale, 1) * 1px); }
+.frame-card:has(.frame-error) { width: auto; }
+.frame-title { margin: 0; font-size: 12px; font-weight: 500; color: #59636e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* iframe 은 프레임 크기 그대로 두고 그림만 줄인다. 프레임 안의 뷰포트(vh, 미디어 쿼리)는 축소와 무관하게 프레임 크기다. */
+.frame-box { width: calc(var(--w) * var(--scale, 1) * 1px); height: calc(var(--h) * var(--scale, 1) * 1px); overflow: hidden; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); }
+.frame-box iframe { display: block; border: 0; width: calc(var(--w) * 1px); height: calc(var(--h) * 1px); transform: scale(var(--scale, 1)); transform-origin: 0 0; }
+.frame-error { margin: 0; padding: 12px; width: 280px; background: #fff4f2; color: #a40e26; white-space: pre-wrap; }

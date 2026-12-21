@@ -1,0 +1,5 @@
+apiVersion: v2
+name: hunsu
+description: hunsu serve 를 homeops 클러스터에 올린다. 네임스페이스, DNS, Argo CD Application 은 homeops 가 갖는다
+type: application
+version: 0.1.0
