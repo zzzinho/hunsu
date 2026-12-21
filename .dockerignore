@@ -1,0 +1,11 @@
+# 빌드 단계가 컨텍스트의 .git 으로 버전을 찍는다. git 이 추적하는 파일을 여기서 빼면
+# 컨테이너 안의 git 이 삭제로 보고 버전에 +dirty 가 붙으므로, .gitignore 의 목록만 뺀다.
+/hunsu
+/hunsu-*
+/*.html
+/DESIGN.md
+/design.css
+/assets/
+/design/
+**/.hunsu/
+**/.DS_Store
