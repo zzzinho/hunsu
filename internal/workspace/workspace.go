@@ -4,6 +4,7 @@ package workspace
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -89,7 +90,7 @@ type Index struct {
 	Frames       []string `json:"frames"`
 }
 
-// Workspace 는 프로젝트 폴더 하나다. 폴더 밖과 폴더 밖을 가리키는 심볼릭 링크에는 닿지 않는다.
+// Workspace 는 프로젝트 폴더 하나다. 폴더 밖에 닿지 않고 심볼릭 링크는 따라가지 않는다.
 type Workspace struct {
 	root *os.Root
 }
@@ -118,8 +119,20 @@ func (w *Workspace) Index() (Index, error) {
 }
 
 func (w *Workspace) exists(kind Kind) bool {
-	info, err := w.root.Lstat(File{kind: kind}.Path())
-	return err == nil && info.Mode().IsRegular()
+	_, err := w.regular(File{kind: kind}.Path())
+	return err == nil
+}
+
+// regular 는 path 가 심볼릭 링크가 아닌 일반 파일일 때만 그 정보를 준다. 목록과 읽기가 같은 판단을 쓴다.
+func (w *Workspace) regular(path string) (fs.FileInfo, error) {
+	info, err := w.root.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, ErrUnreadable
+	}
+	return info, nil
 }
 
 // names 는 kind 의 폴더에서 규칙에 맞는 일반 파일 이름들이다. ReadDir 은 이름 순이다.
@@ -142,13 +155,35 @@ func (w *Workspace) names(kind Kind) ([]string, error) {
 	return names, nil
 }
 
+// Read 는 일반 파일만 읽는다. 폴더 안의 다른 파일(.env 같은)을 가리키는 심볼릭 링크도 따라가지 않는다.
 func (w *Workspace) Read(f File) ([]byte, error) {
-	data, err := w.root.ReadFile(f.Path())
+	data, err := w.read(f.Path())
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("%w: %s", ErrNotFound, f.Path())
 	}
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrUnreadable) {
 		return nil, fmt.Errorf("%w: %w", ErrUnreadable, err)
 	}
-	return data, nil
+	return data, err
+}
+
+// Lstat 과 Open 사이에 파일이 링크로 바뀌면 열린 파일이 Lstat 한 파일과 달라진다.
+func (w *Workspace) read(path string) ([]byte, error) {
+	info, err := w.regular(path)
+	if err != nil {
+		return nil, err
+	}
+	file, err := w.root.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !os.SameFile(info, opened) {
+		return nil, ErrUnreadable
+	}
+	return io.ReadAll(file)
 }

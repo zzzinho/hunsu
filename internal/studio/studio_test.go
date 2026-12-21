@@ -37,7 +37,7 @@ func TestHandler(t *testing.T) {
 		{"컴포넌트 HTML 은 실행되지 않게 글로 준다", "/project/components/app-button.html", "127.0.0.1:7790", response{200, plain, "no-store", "<template>버튼</template>"}},
 		{"프레임 HTML 도 글로 준다", "/project/frames/home.html", "127.0.0.1:7790", response{200, plain, "no-store", "<hunsu-frame></hunsu-frame>"}},
 		{"없는 프로젝트 파일은 404 다", "/project/frames/none.html", "127.0.0.1:7790", response{404, plain, "", "project file not found: frames/none.html\n"}},
-		{"폴더 밖을 가리키는 링크는 읽지 않는다", "/project/frames/leak.html", "127.0.0.1:7790", response{403, plain, "", "project file unreadable: openat frames/leak.html: path escapes from parent\n"}},
+		{"폴더 밖을 가리키는 링크는 읽지 않는다", "/project/frames/leak.html", "127.0.0.1:7790", response{403, plain, "", "project file unreadable\n"}},
 		{"규칙에 맞지 않는 이름은 400 이다", "/project/components/card.html", "127.0.0.1:7790", response{400, plain, "", "not a project file name: \"components/card.html\"\n"}},
 		{"허용하지 않은 호스트 이름의 요청은 거부한다", "/api/index", "evil.test", response{403, plain, "", "unknown host\n"}},
 		{"상태 확인은 호스트 이름과 무관하게 200 이다", "/healthz", "10.0.0.7:7790", response{200, plain, "", "ok\n"}},

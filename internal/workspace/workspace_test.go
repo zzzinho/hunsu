@@ -115,8 +115,14 @@ func TestRead(t *testing.T) {
 		{"토큰 파일의 원문을 읽는다", "tokens.css", ":root{}", nil},
 		{"없는 파일은 없다고 알린다", "frames/none.html", "", workspace.ErrNotFound},
 		{"폴더 밖을 가리키는 심볼릭 링크는 따라가지 않는다", "frames/leak.html", "", workspace.ErrUnreadable},
+		{"폴더 안의 다른 파일을 가리키는 심볼릭 링크도 따라가지 않는다", "frames/alias.html", "", workspace.ErrUnreadable},
 	}
-	w := openWith(t, map[string]string{"components/app-button.html": "<template>버튼</template>", "tokens.css": ":root{}", "frames/leak.html": outsideLink})
+	w := openWith(t, map[string]string{
+		"components/app-button.html": "<template>버튼</template>",
+		"tokens.css":                 ":root{}",
+		"frames/leak.html":           outsideLink,
+		"frames/alias.html":          insideLink,
+	})
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f, err := workspace.ParsePath(tt.path)
@@ -131,12 +137,19 @@ func TestRead(t *testing.T) {
 	}
 }
 
-// outsideLink 를 내용으로 주면 폴더 밖 파일을 가리키는 심볼릭 링크를 만든다.
-const outsideLink = "\x00outside"
+// 내용으로 주면 심볼릭 링크를 만든다. outsideLink 는 폴더 밖 파일을, insideLink 는 폴더의 tokens.css 를 가리킨다.
+const (
+	outsideLink = "\x00outside"
+	insideLink  = "\x00inside"
+)
 
 func writeOrLink(t *testing.T, path, content string) error {
 	t.Helper()
-	if content != outsideLink {
+	switch content {
+	case insideLink:
+		return os.Symlink("../tokens.css", path)
+	case outsideLink:
+	default:
 		return os.WriteFile(path, []byte(content), 0o644)
 	}
 	outside := filepath.Join(t.TempDir(), "secret.html")

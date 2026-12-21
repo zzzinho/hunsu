@@ -392,7 +392,9 @@ v2 의 "페이지 하나 = HTML 파일 하나" 를 버린다. v2 에는 아트�
 | 프로젝트 폴더 | `INSTRUCTIONS.md`, `tokens.css`, `components/<이름>.html`, `frames/<이름>.html` | 파일 하나에 하나 |
 | 이름 | 컴포넌트는 소문자로 시작하고 소문자·숫자·`-` 로 쓰며 `-` 가 하나 이상 있다. 프레임은 소문자·숫자·`-` | 컴포넌트 이름이 곧 custom element 태그다 |
 | 합성 | 브라우저가 한다. 서버는 파일을 이름으로 읽어 줄 뿐 컴포넌트 안을 해석하지 않는다 | Go 표준 라이브러리에 HTML 파서가 없고 브라우저에는 있다 |
-| 접근 제한 | homeops 의 `internal-gateway` 뒤에 둔다(tailnet 과 클러스터 안에서만 닿는다). 서버에 로그인은 없다. `-host` 로 준 호스트 이름만 받고 `/healthz` 만 예외다 | 새 컴포넌트를 들이지 않는다. kubelet 의 probe 는 파드 IP 를 Host 로 보낸다 |
+| 프레임 렌더 | 프레임마다 iframe 하나. 프레임의 크기가 그 문서의 뷰포트다 | `position: fixed`, `vh`, 미디어 쿼리가 프레임 기준으로 동작한다. 프로젝트의 스타일과 도구 화면이 서로 닿지 않는다. shadow root 에 그리면 `:host` 규칙과 `position: fixed` 가 도구 화면을 덮는다 |
+| 프로젝트의 스크립트 | 실행하지 않는다. 모든 응답에 CSP `script-src 'self'` 를 단다. 외부 주소의 자원도 받지 않는다 | LLM 이 쓴 HTML 이 도구의 출처로 API 를 부르지 못한다. 컴포넌트는 template, style, 상태뿐이다 |
+| 접근 제한 | homeops 의 `internal-gateway` 뒤에 둔다(tailnet 과 클러스터 안에서만 닿는다). 서버에 로그인은 없다. `-host` 로 준 호스트 이름만 받고 `/healthz` 만 예외다. 다른 사이트의 요청은 거부하되 주소창·링크로 여는 페이지 이동은 받는다 | 새 컴포넌트를 들이지 않는다. kubelet 의 probe 는 파드 IP 를 Host 로 보낸다. 홈랩의 다른 화면에서 링크로 연다 |
 
 **백로그** (위가 먼저, 반복 하나에 하나)
 
