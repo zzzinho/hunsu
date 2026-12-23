@@ -1,6 +1,6 @@
 // 프로젝트를 읽어 프레임을 놓고, 바뀌면 달라진 프레임만 다시 그린다. 가리킨 요소와 그린 결과를 서버에 알린다.
 import { addressOf, frameOf, pathOf } from './address.mjs';
-import { canvasScale, distinctProblems, frameInfo, oneAtATime } from './canvas-logic.mjs';
+import { canvasScale, distinctProblems, frameInfo, framesToReport, oneAtATime } from './canvas-logic.mjs';
 import { frameFile, renderInput, sameInput } from './contract.mjs';
 import { FrameView } from './frame-view.mjs';
 import { changeRows, selectionDetail } from './panel-logic.mjs';
@@ -107,6 +107,7 @@ const refresh = oneAtATime(async () => {
   fit();
   await Promise.all(read.names.map((name) => drawFrame(name, read.frames.get(name))));
   fit();
+  framesToReport({ from: drawnSeq, to: read.seq }, [...unreported], read.names).forEach((name) => unreported.add(name));
   drawnSeq = read.seq;
   notice('read', '');
   notice('undo', '');

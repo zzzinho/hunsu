@@ -34,6 +34,9 @@ export function distinctProblems(problems, base) {
   return [...new Map(shown.map(({ file, message }) => [`${file}: ${message}`, { file, message }])).values()];
 }
 
+// 서버는 받은 프레임을 앞의 보고에 더한다. 건너뛴 판은 다른 화면이 이미 알렸을 수 있어, 그 판의 값이 남지 않게 모두 알린다.
+export const framesToReport = ({ from, to }, redrawn, all) => (from !== null && to === from + 1 ? redrawn : all);
+
 // 되풀이해 부를 수 있는 일을 한 번에 하나만 한다. 하는 동안 온 요청은 끝난 뒤 한 번으로 합친다.
 export function oneAtATime(run) {
   let wanted = false;

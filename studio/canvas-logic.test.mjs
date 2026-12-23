@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canvasScale, distinctProblems, frameInfo, oneAtATime } from './canvas-logic.mjs';
+import { canvasScale, distinctProblems, frameInfo, framesToReport, oneAtATime } from './canvas-logic.mjs';
 
 async function table(t, rows, check) {
   for (const [name, ...args] of rows) await t.test(name, () => check(...args));
@@ -40,6 +40,13 @@ test('distinctProblems', (t) => {
     ['형식 검사가 찾지 못한 것은 브라우저가 막은 대로 알린다', [{ ...broken, blocks: 'https://x.test/a.png' }, { ...thrown, blocked: 'https://x.test/b.png' }], [broken, thrown]],
   ], (problems, want) => assert.deepEqual(distinctProblems(problems, 'http://hunsu.test/'), want));
 });
+
+test('framesToReport', (t) => table(t, [
+  ['바로 앞의 판에서 왔으면 다시 그린 프레임만 알린다', { from: 3, to: 4 }, ['a']],
+  ['사이의 판을 건너뛰었으면 다시 그리지 않은 프레임도 알린다', { from: 3, to: 5 }, ['a', 'b']],
+  ['같은 판을 다시 읽었으면 모두 알린다', { from: 3, to: 3 }, ['a', 'b']],
+  ['처음 그렸으면 모두 알린다', { from: null, to: 1 }, ['a', 'b']],
+], (seqs, want) => assert.deepEqual(framesToReport(seqs, ['a'], ['a', 'b']), want)));
 
 test('oneAtATime', (t) => table(t, [
   ['한 번 부르면 한 번 한다', 1, ['v1']],
