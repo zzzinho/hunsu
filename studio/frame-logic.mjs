@@ -17,11 +17,6 @@ export function propStyles(props, attrs) {
   return Object.fromEntries(Object.entries(props).map(([name, unit]) => [`--${name}`, attrs[name] == null ? null : attrs[name] + unit]));
 }
 
-// custom element 이름에는 - 가 있고, HTML 의 내장 태그에는 없다.
-export function undefinedTags(tags, isDefined) {
-  return [...new Set(tags)].filter((tag) => tag.includes('-') && !isDefined(tag)).sort();
-}
-
 // hosts 는 tag 를 담은 컴포넌트들이다. 가까운 것이 먼저다. 순환이면 바깥부터 tag 까지의 경로를 준다.
 export function nestingCycle(tag, hosts) {
   const i = hosts.indexOf(tag);

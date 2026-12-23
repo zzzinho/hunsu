@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nestingCycle, parseMeta, propStyles, undefinedTags, violationMessage } from './frame-logic.mjs';
+import { nestingCycle, parseMeta, propStyles, violationMessage } from './frame-logic.mjs';
 
 async function table(t, rows, check) {
   for (const [name, ...args] of rows) await t.test(name, () => check(...args));
@@ -23,12 +23,6 @@ test('propStyles', (t) => table(t, [
   ['인스턴스에 없는 속성은 지울 변수로 null 이다', { remain: '%' }, {}, { '--remain': null }],
   ['선언하지 않은 속성은 넘기지 않는다', {}, { remain: '80' }, {}],
 ], (props, attrs, want) => assert.deepEqual(propStyles(props, attrs), want)));
-
-test('undefinedTags', (t) => table(t, [
-  ['정의되지 않은 custom element 태그를 한 번씩 정렬해 알린다', ['post-card', 'sys-bar', 'life-line', 'sys-bar', 'div'], ['post-card'], ['life-line', 'sys-bar']],
-  ['모두 정의돼 있으면 빈 목록이다', ['post-card', 'span'], ['post-card'], []],
-  ['- 가 없는 HTML 태그는 custom element 가 아니다', ['div', 'svg', 'path'], [], []],
-], (tags, defined, want) => assert.deepEqual(undefinedTags(tags, (tag) => defined.includes(tag)), want)));
 
 test('nestingCycle', (t) => table(t, [
   ['자기 자신을 담는 컴포넌트의 순환을 바깥부터 알린다', 'loop-a', ['loop-a'], ['loop-a', 'loop-a']],
