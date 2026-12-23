@@ -1,6 +1,12 @@
 // 서버와 주고받는 것. 주소와 형식은 여기에만 있다.
 const RETRY_MS = 2000;
 
+// 게이트웨이는 서버가 다시 뜨는 동안 이 상태 코드로 대신 답한다. 서버는 쓰지 않는다.
+const GATEWAY = [502, 503, 504];
+
+// 오류가 서버의 답인가. 아니면 서버에 닿지 못한 것이라 다시 하면 될 수 있다.
+export const serverAnswered = ({ status }) => status !== undefined && !GATEWAY.includes(status);
+
 async function request(path, options) {
   const r = await fetch(path, options);
   if (!r.ok) throw Object.assign(new Error(`${r.status} ${(await r.text()).trim()}`), { status: r.status });

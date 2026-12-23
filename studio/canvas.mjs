@@ -7,7 +7,7 @@ import { changeRows, selectionDetail } from './panel-logic.mjs';
 import { showChanges, showSelection, showUnmeasured } from './panel.mjs';
 import { readProject } from './project.mjs';
 import { SharedSelection, isGone } from './selection.mjs';
-import { getChanges, postRender, postUndo, putSelection, watchChanges } from './server.mjs';
+import { getChanges, postRender, postUndo, putSelection, serverAnswered, watchChanges } from './server.mjs';
 
 const RETRY_MS = 2000;
 
@@ -103,14 +103,14 @@ const refresh = oneAtATime(async () => {
   }
   project = read.project;
   projectProblems = read.problems;
-  syncViews([...project.frames.keys()]);
+  syncViews(read.names);
   fit();
-  await Promise.all([...project.frames.keys()].map((name) => drawFrame(name, read.frames.get(name))));
+  await Promise.all(read.names.map((name) => drawFrame(name, read.frames.get(name))));
   fit();
   drawnSeq = read.seq;
   notice('read', '');
   notice('undo', '');
-  $('#status').textContent = `프레임 ${project.frames.size}개 · 컴포넌트 ${project.components.size}개${project.frames.size ? '' : ' · frames/ 에 프레임이 없다'}`;
+  $('#status').textContent = `프레임 ${read.names.length}개 · 컴포넌트 ${project.components.size}개${read.names.length ? '' : ' · frames/ 에 프레임이 없다'}`;
   showProblems();
   keepSelection();
   report();
@@ -153,7 +153,7 @@ const tellSelection = oneAtATime(async () => {
       notice('selection', '');
     } catch (e) {
       notice('selection', `가리킨 요소를 서버에 알리지 못했다 (${e.message})`);
-      if (!e.status) {
+      if (!serverAnswered(e)) {
         retry = setTimeout(tellSelection, RETRY_MS);
         return;
       }
