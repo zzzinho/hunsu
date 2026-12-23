@@ -127,6 +127,31 @@ You can keep editing in hunsu while the agent works. New pages show up in the fi
 
 The token is created once at `~/Library/Application Support/hunsu/mcp-token` (0600) and reused.
 
+## v3: run as a service (in development)
+
+`hunsu serve` is a new screen that treats a design as components and frames. Click an element on the screen, tell your agent "make this bigger", and only that part changes. hunsu calls no LLM here. The agent connected over MCP makes the edits.
+
+```bash
+export HUNSU_MCP_TOKEN=$(openssl rand -hex 24)
+hunsu serve ~/designs-v3                        # http://127.0.0.1:7790. The folder must exist
+claude mcp add --transport http hunsu http://127.0.0.1:7790/mcp -H "Authorization: Bearer $HUNSU_MCP_TOKEN"
+```
+
+- The folder holds `tokens.css`, `components/<name>.html`, `frames/<name>.html`, and `INSTRUCTIONS.md` (rules for the agent). The agent reads the file format with `guide`. It differs from the v2 folder.
+- Without `HUNSU_MCP_TOKEN`, the screen runs but `/mcp` stays closed.
+- The right panel shows the selected element's address, size, and style, and the list of changes. Undo goes back one change at a time.
+
+| Tool | What it does |
+|---|---|
+| `guide` | Project rules, file format, and file list |
+| `selection` | The clicked element: address, files, frames that use it, and measured values |
+| `read` | Read files |
+| `inspect` | Real position, size, and style of an element and what is inside it |
+| `apply` | Edit files. One call is one undo step. Answers with the problems found after redrawing |
+| `undo` | Undo the last change |
+
+Plan and order: [`PLAN.md`](PLAN.md) 12 (Korean).
+
 ## Shortcuts
 
 | Key | Action |
@@ -166,7 +191,7 @@ Measurements: [`PLAN.md`](PLAN.md) section 11.
 ## Development
 
 ```bash
-go test ./... && node --test web/
+go test ./... && node --test web/ studio/
 ```
 
 | Path | Responsibility |
@@ -184,6 +209,9 @@ go test ./... && node --test web/
 | `internal/ui` | Browser screen state and commands |
 | `internal/mcp`, `internal/mcptools` | MCP server and auth, hunsu tools |
 | `web/` | Browser UI (plain JS modules, no build) |
+| `serve.go`, `internal/studio`, `studio/` | v3: wiring, HTTP, and screen |
+| `internal/workspace`, `internal/atomicfile`, `internal/changes` | v3: project files, safe writes, change history and undo |
+| `internal/screen`, `internal/agent` | v3: selection and measured values, MCP tools for agents |
 
 No external dependencies. Coding rules: [`CLAUDE.md`](CLAUDE.md); decisions and measurements: [`PLAN.md`](PLAN.md) (both Korean).
 
