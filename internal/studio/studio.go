@@ -148,6 +148,7 @@ func fail(w http.ResponseWriter, err error) {
 		{screen.ErrFutureSeq, http.StatusBadRequest},
 		{changes.ErrNotUndoable, http.StatusConflict},
 		{changes.ErrDiverged, http.StatusConflict},
+		{changes.ErrUnsettled, http.StatusInternalServerError},
 	} {
 		if errors.Is(err, e.err) {
 			http.Error(w, e.err.Error(), e.status)

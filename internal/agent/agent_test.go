@@ -342,6 +342,35 @@ func TestApply_화면이_그린_뒤의_문제를_함께_답한다(t *testing.T) 
 	}
 }
 
+func TestApply_앞의_수정을_되돌리지_못했으면_바뀐_것이_없다고_하지_않는다(t *testing.T) {
+	const left = "a change stopped halfway and hunsu could not roll it back. Not rolled back: components/react-chip.html. " +
+		"The other files are as before that change. hunsu tries again on the next apply or undo, and when it starts; it does not start until this works. Tell the user. Cause: "
+	for _, tool := range []struct{ name, args string }{
+		{"apply", `{"note": "키운다", "edits": [{"path": "tokens.css", "old": "1", "new": "2"}]}`},
+		{"undo", `{}`},
+	} {
+		t.Run(tool.name, func(t *testing.T) {
+			p := open(t, project)
+			edit := `{"note": "키운다", "edits": [{"path": "components/react-chip.html", "old": "칩", "new": "큰 칩"}]}`
+			if _, err := p.call(t, "apply", edit); err != nil {
+				t.Fatal(err)
+			}
+			records := filepath.Join(p.dir, ".hunsu", "changes")
+			if err := os.Rename(filepath.Join(records, "000001.json"), filepath.Join(records, "pending.json")); err != nil {
+				t.Fatal(err)
+			}
+			components := filepath.Join(p.dir, "components")
+			t.Cleanup(func() { os.Chmod(components, 0o755) })
+			if err := os.Chmod(components, 0o555); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := p.call(t, tool.name, tool.args); !strings.HasPrefix(message(err), left) {
+				t.Errorf("%s error = %q\nwant %q …", tool.name, message(err), left)
+			}
+		})
+	}
+}
+
 func TestUndo(t *testing.T) {
 	tests := []struct {
 		name    string

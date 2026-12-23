@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"slices"
+	"strings"
 	"sync"
 
 	"hunsu/internal/workspace"
@@ -14,7 +15,26 @@ import (
 var (
 	ErrNotUndoable = errors.New("this is not the change that can be undone now")
 	ErrDiverged    = errors.New("a file changed outside hunsu after this change, so it cannot be undone")
+	ErrUnsettled   = errors.New("a change stopped halfway and hunsu could not roll it back")
 )
+
+// UnsettledError 는 고치다 멈춘 것을 되돌리지 못해 파일이 섞여 있다는 뜻이다. Files 는 되돌리지 못한 파일이고, 기록을 읽지 못해
+// 모르면 비어 있다. 기록이 남아 있어 다음 수정과 다음에 열 때 다시 되돌린다. 그때까지 새로 고치지도 열리지도 않는다.
+type UnsettledError struct {
+	Files []string
+	Err   error
+}
+
+func (e *UnsettledError) Error() string {
+	state := "Its record is unreadable, so it is unknown which files it changed"
+	if len(e.Files) > 0 {
+		state = fmt.Sprintf("Not rolled back: %s. The other files are as before that change", strings.Join(e.Files, ", "))
+	}
+	return fmt.Sprintf("%v. %s. hunsu tries again on the next apply or undo, and when it starts; it does not start until this works. Tell the user. Cause: %v",
+		ErrUnsettled, state, e.Err)
+}
+
+func (e *UnsettledError) Unwrap() []error { return []error{ErrUnsettled, e.Err} }
 
 // By 는 고친 쪽이다.
 type By string
@@ -157,10 +177,10 @@ func (l *Log) write(r record, revisions []revision) (Change, error) {
 		return Change{}, err
 	}
 	if err := l.writeFiles(revisions); err != nil {
-		return Change{}, errors.Join(err, l.settle())
+		return Change{}, errors.Join(l.settle(), err)
 	}
 	if err := l.store.commit(r.Seq); err != nil {
-		return Change{}, errors.Join(err, l.settle())
+		return Change{}, errors.Join(l.settle(), err)
 	}
 	c := r.change()
 	l.changes = append(l.changes, c)
@@ -179,29 +199,39 @@ func (l *Log) writeFiles(revisions []revision) error {
 }
 
 // settle 은 끝나지 않은 기록이 있으면 파일을 그 전으로 돌리고 기록을 지운다. 몇 번을 해도 결과가 같다.
-// 기록의 결과와 다른 파일은 멈춘 사이에 밖에서 고친 것이라 그대로 둔다.
+// 되돌리지 못한 파일이 있으면 나머지를 되돌리고 기록을 남긴 채 *UnsettledError 를 준다.
 func (l *Log) settle() error {
 	r, ok, err := l.store.pending()
-	if err != nil || !ok {
-		return err
+	if err != nil {
+		return &UnsettledError{Err: err}
 	}
+	if !ok {
+		return nil
+	}
+	var left []string
+	var causes []error
 	for _, fr := range r.Files {
-		f, err := workspace.ParsePath(fr.Path)
-		if err != nil {
-			return err
+		if err := l.rollBack(fr); err != nil {
+			left, causes = append(left, fr.Path), append(causes, err)
 		}
-		now, err := l.read(f)
-		if err != nil {
-			return err
-		}
-		if now.rev() != fr.After {
-			continue
-		}
-		if err := l.put(f, fr.Before); err != nil {
-			return err
-		}
+	}
+	if len(left) > 0 {
+		return &UnsettledError{Files: left, Err: errors.Join(causes...)}
 	}
 	return l.store.abort()
+}
+
+// 기록의 결과와 다른 파일은 멈춘 사이에 밖에서 고친 것이라 그대로 둔다.
+func (l *Log) rollBack(fr fileRecord) error {
+	f, err := workspace.ParsePath(fr.Path)
+	if err != nil {
+		return err
+	}
+	now, err := l.read(f)
+	if err != nil || now.rev() != fr.After {
+		return err
+	}
+	return l.put(f, fr.Before)
 }
 
 func (l *Log) read(f workspace.File) (content, error) {
