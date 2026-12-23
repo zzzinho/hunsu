@@ -1,5 +1,5 @@
 # push 한 이미지를 digest 까지 적는다
-image: oci.wwwlsgh.app/hunsu:2.1.0@sha256:27e1977269b350a9a02a96f78b2679acc0d27f5a22f81b9c06fec097ba29cc42
+image: oci.wwwlsgh.app/hunsu:2.2.0@sha256:ad16ae1018f5cfeca5f4dd749fb79cca2ff07344d93fac2a2decfd8f6db3d5c6
 
 # 바꾸면 homeops 의 cloudflare/dns.tf 도 함께 바꾼다
 host: hunsu.wwwlsgh.app
