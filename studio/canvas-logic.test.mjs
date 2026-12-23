@@ -32,7 +32,13 @@ test('distinctProblems', (t) => {
     ['여러 프레임이 같은 컴포넌트 문제를 알려도 하나로 합친다', [broken, thrown, { ...broken }], [broken, thrown]],
     ['같은 설명이라도 파일이 다르면 다른 문제다', [thrown, { ...thrown, file: 'frames/b.html' }], [thrown, { ...thrown, file: 'frames/b.html' }]],
     ['문제가 없으면 빈 목록이다', [], []],
-  ], (problems, want) => assert.deepEqual(distinctProblems(problems), want));
+    ['브라우저가 막은 자원은 형식 검사가 찾은 주소와 같으면 다시 알리지 않는다',
+      [{ ...broken, blocks: 'HTTPS://x.test/a.png#i' }, { ...thrown, blocked: 'https://x.test/a.png' }], [broken]],
+    ['상대 주소도 풀어서 견준다', [{ ...broken, blocks: '/a.mp4' }, { ...thrown, blocked: 'http://hunsu.test/a.mp4' }], [broken]],
+    ['브라우저가 줄여 알리는 data: 와 inline 도 같은 일로 본다',
+      [{ ...broken, blocks: 'data:text/css,b' }, { ...thrown, blocked: 'data' }, { ...broken, blocks: 'inline:' }, { ...thrown, blocked: 'inline' }], [broken]],
+    ['형식 검사가 찾지 못한 것은 브라우저가 막은 대로 알린다', [{ ...broken, blocks: 'https://x.test/a.png' }, { ...thrown, blocked: 'https://x.test/b.png' }], [broken, thrown]],
+  ], (problems, want) => assert.deepEqual(distinctProblems(problems, 'http://hunsu.test/'), want));
 });
 
 test('oneAtATime', (t) => table(t, [

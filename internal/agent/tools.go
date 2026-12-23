@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -132,25 +133,34 @@ func (t tools) readFile(path string) ([]byte, error) {
 func (t tools) apply(ctx context.Context, args json.RawMessage) (string, error) {
 	note, edits, err := parseApply(args)
 	if err != nil {
-		return "", fmt.Errorf("nothing changed. %w", err)
+		return "", unchanged(err)
 	}
 	change, err := t.log.Apply(changes.Agent, note, edits)
 	if err != nil {
-		return "", fmt.Errorf("nothing changed. %w", err)
+		return "", unchanged(err)
 	}
 	return fmt.Sprintf("Applied as seq %d.\n%s%s", change.Seq, t.revs(change.Files), t.rendered(ctx, change.Seq)), nil
 }
 
 func (t tools) undo(ctx context.Context, _ json.RawMessage) (string, error) {
 	_, undoable := t.log.Recent(0)
-	if undoable == 0 {
+	// 되돌릴 것이 없어도 부른다. 멈춘 수정이 남았으면 되돌린다.
+	change, err := t.log.Undo(changes.Agent, undoable)
+	if undoable == 0 && errors.Is(err, changes.ErrNotUndoable) {
 		return "", errUndo
 	}
-	change, err := t.log.Undo(changes.Agent, undoable)
 	if err != nil {
-		return "", fmt.Errorf("nothing changed. %w", err)
+		return "", unchanged(err)
 	}
 	return fmt.Sprintf("Undid seq %d: %s\nThe project is now at seq %d.\n%s%s", change.Undoes, change.Note, change.Seq, t.revs(change.Files), t.rendered(ctx, change.Seq)), nil
+}
+
+// unchanged 는 고치지 못한 까닭이다. 되돌리지 못한 파일이 남았으면 바뀐 것이 없다고 하지 않는다.
+func unchanged(err error) error {
+	if errors.Is(err, changes.ErrUnsettled) {
+		return err
+	}
+	return fmt.Errorf("nothing changed. %w", err)
 }
 
 func (t tools) revs(files []string) string {
@@ -182,10 +192,16 @@ func (t tools) rendered(ctx context.Context, seq int) string {
 	case len(report.Problems) == 0:
 		return "Rendered. No problems."
 	}
+	return "Rendered with problems. The change stays applied." + problemList(report.Problems)
+}
+
+// problemList 는 문제를 한 줄에 하나씩 적는다. files 를 주면 그 파일의 것만이다.
+func problemList(problems []screen.Problem, files ...string) string {
 	var out strings.Builder
-	out.WriteString("Rendered with problems. The change stays applied.")
-	for _, p := range report.Problems {
-		fmt.Fprintf(&out, "\n- %s: %s", p.File, p.Message)
+	for _, p := range problems {
+		if len(files) == 0 || slices.Contains(files, p.File) {
+			fmt.Fprintf(&out, "\n- %s: %s", p.File, p.Message)
+		}
 	}
 	return out.String()
 }

@@ -19,7 +19,15 @@ import (
 // 스크립트를 돌리거나(인라인 스크립트·핸들러, javascript: 주소) 밖으로 요청하지 못하게 한다. 프로젝트의 <style> 과 style 속성은
 // 디자인이라 받는다.
 const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
-	"font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+	"font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; "
+
+// 프로젝트의 HTML 은 렌더러 문서 안에 그려진다. 그 안에 도구 화면이 뜨면 사용자의 클릭과 화면의 권한을 가로챌 수 있어,
+// 도구 화면은 어디에도 뜨지 않고 렌더러는 다른 문서를 띄우지 못한다.
+const (
+	rendererPath    = "/frame.html"
+	rendererFraming = "frame-src 'none'; frame-ancestors 'self'"
+	defaultFraming  = "frame-src 'self'; frame-ancestors 'none'"
+)
 
 // Options 의 Hosts 는 받을 호스트 이름이다. MCP 가 nil 이면 /mcp 는 404 다.
 type Options struct {
@@ -65,7 +73,11 @@ func New(o Options) http.Handler {
 // nosniff 는 text/plain 으로 준 프로젝트 파일을 <script src> 나 스타일시트로 쓰지 못하게 한다.
 func secure(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
+		framing := defaultFraming
+		if r.URL.Path == rendererPath {
+			framing = rendererFraming
+		}
+		w.Header().Set("Content-Security-Policy", contentSecurityPolicy+framing)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		next.ServeHTTP(w, r)
 	})
@@ -136,6 +148,7 @@ func fail(w http.ResponseWriter, err error) {
 		{screen.ErrFutureSeq, http.StatusBadRequest},
 		{changes.ErrNotUndoable, http.StatusConflict},
 		{changes.ErrDiverged, http.StatusConflict},
+		{changes.ErrUnsettled, http.StatusInternalServerError},
 	} {
 		if errors.Is(err, e.err) {
 			http.Error(w, e.err.Error(), e.status)

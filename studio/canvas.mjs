@@ -4,9 +4,10 @@ import { canvasScale, distinctProblems, frameInfo, oneAtATime } from './canvas-l
 import { frameFile, renderInput, sameInput } from './contract.mjs';
 import { FrameView } from './frame-view.mjs';
 import { changeRows, selectionDetail } from './panel-logic.mjs';
-import { showChanges, showSelection } from './panel.mjs';
+import { showChanges, showSelection, showUnmeasured } from './panel.mjs';
 import { readProject } from './project.mjs';
-import { getChanges, postRender, postUndo, putSelection, watchChanges } from './server.mjs';
+import { SharedSelection, isGone } from './selection.mjs';
+import { getChanges, postRender, postUndo, putSelection, serverAnswered, watchChanges } from './server.mjs';
 
 const RETRY_MS = 2000;
 
@@ -17,7 +18,7 @@ const views = new Map();
 let project = { tokens: '', components: new Map(), frames: new Map() };
 let projectProblems = [];
 let drawnSeq = null;
-let selection = '';
+const selection = new SharedSelection();
 
 // 알림은 일마다 하나다. 그 일이 다시 되면 그 알림만 지운다.
 const notices = { read: '', report: '', selection: '', changes: '', undo: '' };
@@ -29,7 +30,7 @@ function notice(job, text) {
 // ── 문제
 
 // 형식 검사와 그 컴포넌트를 쓰는 프레임마다 같은 문제를 알릴 수 있다.
-const allProblems = () => distinctProblems([...projectProblems, ...[...views.values()].flatMap((v) => v.problems)]);
+const allProblems = () => distinctProblems([...projectProblems, ...[...views.values()].flatMap((v) => v.problems)], location.href);
 
 function showProblems() {
   const problems = allProblems();
@@ -72,18 +73,23 @@ function frameAttrs(frame) {
 
 async function drawFrame(name, frame) {
   const view = views.get(name);
-  if (!frame) return view.fail(frameFile(name), '프레임 파일을 읽지 못했다. 위의 문제 목록을 본다');
+  const fail = (message) => {
+    view.fail(frameFile(name), message);
+    unreported.add(name);
+  };
+  if (!frame) return fail('프레임 파일을 읽지 못했다. 위의 문제 목록을 본다');
   let info;
   try {
     info = frameInfo(frameAttrs(frame), name);
   } catch (e) {
-    view.fail(frameFile(name), e.message);
+    fail(e.message);
     projectProblems.push({ file: frameFile(name), message: e.message });
     return;
   }
   const input = renderInput(project, name);
   if (view.input && sameInput(view.input, input)) return;
-  if (await view.draw(info, input)) unreported.add(name);
+  await view.draw(info, input);
+  unreported.add(name);
 }
 
 const refresh = oneAtATime(async () => {
@@ -97,14 +103,14 @@ const refresh = oneAtATime(async () => {
   }
   project = read.project;
   projectProblems = read.problems;
-  syncViews([...project.frames.keys()]);
+  syncViews(read.names);
   fit();
-  await Promise.all([...project.frames.keys()].map((name) => drawFrame(name, read.frames.get(name))));
+  await Promise.all(read.names.map((name) => drawFrame(name, read.frames.get(name))));
   fit();
   drawnSeq = read.seq;
   notice('read', '');
   notice('undo', '');
-  $('#status').textContent = `프레임 ${project.frames.size}개 · 컴포넌트 ${project.components.size}개${project.frames.size ? '' : ' · frames/ 에 프레임이 없다'}`;
+  $('#status').textContent = `프레임 ${read.names.length}개 · 컴포넌트 ${project.components.size}개${read.names.length ? '' : ' · frames/ 에 프레임이 없다'}`;
   showProblems();
   keepSelection();
   report();
@@ -115,10 +121,11 @@ const refresh = oneAtATime(async () => {
 
 const unreported = new Set();
 
-const measured = ({ info, nodes }) => ({ width: info.width, height: info.height, nodes: nodes.map(({ parent, ...node }) => node) });
+// 그리지 못한 프레임은 null 이다. 화면에 남은 앞의 그림은 지금 파일의 것이 아니다.
+const measured = ({ drawn, info, nodes }) => (drawn ? { width: info.width, height: info.height, nodes: nodes.map(({ parent, ...node }) => node) } : null);
 
 const report = oneAtATime(async () => {
-  const names = [...unreported].filter((name) => views.get(name)?.info);
+  const names = [...unreported].filter((name) => views.has(name));
   unreported.clear();
   try {
     await postRender({ seq: drawnSeq, problems: allProblems(), frames: Object.fromEntries(names.map((name) => [name, measured(views.get(name))])) });
@@ -136,18 +143,29 @@ function lateProblems() {
 
 // ── 가리키기
 
+let retry = 0;
 const tellSelection = oneAtATime(async () => {
-  try {
-    await putSelection(selection);
-    notice('selection', '');
-  } catch (e) {
-    notice('selection', `가리킨 요소를 서버에 알리지 못했다 (${e.message})`);
+  clearTimeout(retry);
+  for (let request = selection.next(); request; request = selection.next()) {
+    try {
+      await putSelection(request);
+      selection.answered(request);
+      notice('selection', '');
+    } catch (e) {
+      notice('selection', `가리킨 요소를 서버에 알리지 못했다 (${e.message})`);
+      if (!serverAnswered(e)) {
+        retry = setTimeout(tellSelection, RETRY_MS);
+        return;
+      }
+      selection.rejected(request);
+    }
+    showSelected();
   }
 });
 
 const detailOf = (address) => {
   const view = views.get(frameOf(address));
-  return view?.info ? selectionDetail(address, view, project) : null;
+  return view?.drawn ? selectionDetail(address, view, project) : null;
 };
 
 function goTo(name) {
@@ -157,22 +175,28 @@ function goTo(name) {
 }
 
 function showSelected() {
-  const detail = selection && detailOf(selection);
-  for (const [name, view] of views) view.mark(detail && name === frameOf(selection) ? pathOf(selection) : null);
-  showSelection($('#selection'), detail || null, { select: (path) => select(addressOf(frameOf(selection), path)), goTo });
+  const { address } = selection;
+  const detail = address ? detailOf(address) : null;
+  for (const [name, view] of views) view.mark(detail && name === frameOf(address) ? pathOf(address) : null);
+  if (address && !detail) showUnmeasured($('#selection'), address);
+  else showSelection($('#selection'), detail, { select: (path) => select(addressOf(frameOf(address), path)), goTo });
 }
 
 function select(address) {
-  if (address === selection) return;
-  selection = address;
+  if (address === selection.address) return;
+  selection.pick(address);
   showSelected();
   tellSelection();
 }
 
 // 다시 그린 뒤에도 같은 주소를 가리킨다. 그 요소가 없어졌으면 해제한다.
 function keepSelection() {
-  if (selection && !detailOf(selection)) select('');
-  else showSelected();
+  const { address } = selection;
+  if (address && isGone(address, views.get(frameOf(address)))) {
+    selection.gone();
+    tellSelection();
+  }
+  showSelected();
 }
 
 canvas.addEventListener('click', (e) => { if (!e.target.closest('.frame-box')) select(''); });
@@ -201,19 +225,17 @@ async function undo(seq) {
 // ── 서버의 변화
 
 watchChanges({
-  changed(seq, reconnected) {
+  changed(server, reconnected) {
     $('#connection').hidden = true;
-    // 서버가 다시 시작했으면 가리킨 요소와 잰 값을 잃었다.
-    if (reconnected) {
-      views.forEach((view, name) => unreported.add(name));
-      tellSelection();
-    }
-    if (seq !== drawnSeq) refresh();
-    else if (reconnected) report();
+    selection.hear(server.selection, reconnected);
+    tellSelection();
+    // 서버가 다시 시작했으면 잰 값을 잃었고, 멈춘 수정을 돌리느라 seq 가 같아도 파일이 다를 수 있다.
+    if (reconnected) views.forEach((view, name) => unreported.add(name));
+    if (reconnected || server.seq !== drawnSeq) refresh();
+    else keepSelection();
   },
   lost() { $('#connection').hidden = false; },
 });
 
 showSelected();
-tellSelection();
 refresh();

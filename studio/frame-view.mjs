@@ -40,6 +40,8 @@ export class FrameView {
   element = element('section', 'frame-card');
   info = null;
   input = null;
+  // 지금 프로젝트의 내용으로 그렸는가. 아니면 화면에는 앞의 그림이나 까닭이 보인다.
+  drawn = false;
   nodes = [];
   problems = [];
 
@@ -53,7 +55,7 @@ export class FrameView {
   }
 
   // 새 iframe 이 다 그린 뒤 앞의 것과 바꾼다. custom element 는 다시 정의할 수 없어 iframe 을 새로 연다.
-  // 그리지 못하면 앞의 그림을 남기고 false 를 돌려준다.
+  // 제때 그리지 못하면 앞의 그림을 남긴다.
   async draw(info, input) {
     const iframe = rendererFrame(info.label);
     this.#size(iframe, info);
@@ -62,23 +64,22 @@ export class FrameView {
     const output = await this.#rendered(iframe, input);
     if (!output) {
       this.#discard(iframe);
-      this.input = null;
+      Object.assign(this, { input: null, drawn: false });
       this.problems = [{ file: input.frame.file, message: `${DRAW_LIMIT_MS / 1000}초 안에 그리지 못했다. 새로고침한다` }];
-      return false;
+      return;
     }
     this.#show(info);
     iframe.classList.remove('frame-drawing');
     if (this.#iframe) this.#discard(this.#iframe);
     this.#iframe = iframe;
     place(this.#hover, null);
-    Object.assign(this, { input, nodes: output.nodes, problems: output.problems });
-    return true;
+    Object.assign(this, { input, drawn: output.nodes !== null, nodes: output.nodes ?? [], problems: output.problems });
   }
 
   fail(label, message) {
     if (this.#iframe) this.#discard(this.#iframe);
     this.#iframe = null;
-    Object.assign(this, { info: null, input: null, nodes: [], problems: [] });
+    Object.assign(this, { info: null, input: null, drawn: false, nodes: [], problems: [] });
     this.#title.textContent = label;
     this.#error.textContent = message;
     this.#error.hidden = false;

@@ -244,6 +244,68 @@ func TestOpen_고치다_멈춘_것은_그_전으로_돌린다(t *testing.T) {
 	}
 }
 
+// 되돌리지 못하면 기록(pending.json)이 남아 다음 수정과 다음에 열 때 다시 되돌린다.
+func TestLog_되돌리지_못한_것이_남으면(t *testing.T) {
+	const locked, unlocked = 0o555, 0o755
+	apply := func(l *changes.Log, _ string) error {
+		_, err := l.Apply(changes.Agent, "고친다", []changes.Edit{changes.Replace{File: file(tokens), Old: "--a", New: "--c"}})
+		return err
+	}
+	undo := func(l *changes.Log, _ string) error { _, err := l.Undo(changes.User, 1); return err }
+	reopen := func(_ *changes.Log, dir string) error {
+		ws, err := workspace.Open(dir)
+		if err != nil {
+			return err
+		}
+		defer ws.Close()
+		l, err := changes.Open(ws, func(int) {})
+		if err == nil {
+			l.Close()
+		}
+		return err
+	}
+	stuck := with(files{chip: "큰 칩"})
+	tests := []struct {
+		name    string
+		mode    os.FileMode
+		do      func(l *changes.Log, dir string) error
+		want    files
+		wantErr error
+	}{
+		{"되돌릴 수 없는 동안은 고치지 않고 고친 채로 남은 파일을 알린다", locked, apply, stuck, changes.ErrUnsettled},
+		{"되돌릴 수 없는 동안은 되돌리기도 하지 않는다", locked, undo, stuck, changes.ErrUnsettled},
+		{"되돌릴 수 없는 동안은 열리지 않는다", locked, reopen, stuck, changes.ErrUnsettled},
+		{"되돌릴 수 있게 되면 되돌린 뒤 고친다", unlocked, apply, with(files{tokens: "--c: 1; --b: 1;"}), nil},
+		{"되돌릴 수 있게 되면 열 때 되돌린다", unlocked, reopen, project, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := folder(t, project)
+			l, _ := open(t, dir)
+			if err := set(l, dir, "큰 칩"); err != nil {
+				t.Fatal(err)
+			}
+			records := filepath.Join(dir, ".hunsu", "changes")
+			if err := os.Rename(filepath.Join(records, "000001.json"), filepath.Join(records, "pending.json")); err != nil {
+				t.Fatal(err)
+			}
+			components := filepath.Join(dir, "components")
+			t.Cleanup(func() { os.Chmod(components, unlocked) })
+			if err := os.Chmod(components, tt.mode); err != nil {
+				t.Fatal(err)
+			}
+			err := tt.do(l, dir)
+			var unsettled *changes.UnsettledError
+			if !errors.Is(err, tt.wantErr) || (errors.As(err, &unsettled) && !reflect.DeepEqual(unsettled.Files, []string{chip})) {
+				t.Errorf("error = %v, want %v 와 고친 채로 남은 %s", err, tt.wantErr, chip)
+			}
+			if now := contents(t, dir); !reflect.DeepEqual(now, tt.want) {
+				t.Errorf("파일 = %q, want %q", now, tt.want)
+			}
+		})
+	}
+}
+
 func TestApply_동시에_온_수정은_하나씩_적용한다(t *testing.T) {
 	const writers = 20
 	dir := folder(t, project)

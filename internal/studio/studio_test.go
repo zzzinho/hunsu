@@ -64,6 +64,36 @@ func TestHandler(t *testing.T) {
 	}
 }
 
+func TestHandler_문서마다_안에_띄울_수_있는_것(t *testing.T) {
+	type policy struct{ FrameAncestors, FrameSrc, ObjectSrc string }
+	tests := []struct {
+		name string
+		path string
+		want policy
+	}{
+		{"도구 화면은 어떤 문서 안에도 뜨지 않고 렌더러만 띄운다", "/", policy{"'none'", "'self'", "'none'"}},
+		{"렌더러는 도구 화면 안에서만 뜨고 다른 문서를 띄우지 못한다", "/frame.html", policy{"'self'", "'none'", "'none'"}},
+		{"나머지 응답은 어떤 문서 안에도 뜨지 않는다", "/project/frames/home.html", policy{"'none'", "'self'", "'none'"}},
+	}
+	h := studio.New(open(t))
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", tt.path, nil)
+			req.Host = "127.0.0.1:7790"
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			directives := map[string]string{}
+			for _, d := range strings.Split(rec.Header().Get("Content-Security-Policy"), ";") {
+				name, value, _ := strings.Cut(strings.TrimSpace(d), " ")
+				directives[name] = value
+			}
+			if got := (policy{directives["frame-ancestors"], directives["frame-src"], directives["object-src"]}); got != tt.want {
+				t.Errorf("GET %s 의 CSP = %+v, want %+v", tt.path, got, tt.want)
+			}
+		})
+	}
+}
+
 func open(t *testing.T) studio.Options {
 	t.Helper()
 	dir := t.TempDir()

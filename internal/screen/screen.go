@@ -39,10 +39,11 @@ type Frame struct {
 }
 
 // Report 는 화면이 Seq 의 프로젝트를 그린 결과다. 화면이 보낼 때 Frames 에는 다시 그린 프레임만 있고, Screen 이 주는 것에는 전부 있다.
+// 그리지 못한 프레임은 nil 이다. 앞에 그린 값은 지금 파일의 것이 아니므로 남기지 않는다.
 type Report struct {
-	Seq      int              `json:"seq"`
-	Problems []Problem        `json:"problems"`
-	Frames   map[string]Frame `json:"frames"`
+	Seq      int               `json:"seq"`
+	Problems []Problem         `json:"problems"`
+	Frames   map[string]*Frame `json:"frames"`
 }
 
 type Screen struct {
@@ -59,9 +60,15 @@ func New() *Screen {
 	return &Screen{reported: make(chan struct{}), connections: map[*Connection]struct{}{}}
 }
 
+// State 는 열린 화면이 모두 함께 따르는 것이다. Selection 은 가리킨 요소의 주소이고, 없으면 비어 있다.
+type State struct {
+	Seq       int    `json:"seq"`
+	Selection string `json:"selection"`
+}
+
 // Connection 은 열린 화면 하나다.
 type Connection struct {
-	changes chan int
+	changes chan State
 	screen  *Screen
 }
 
@@ -69,14 +76,14 @@ type Connection struct {
 func (s *Screen) Connect() *Connection {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	c := &Connection{changes: make(chan int, 1), screen: s}
-	c.changes <- s.seq
+	c := &Connection{changes: make(chan State, 1), screen: s}
+	c.changes <- s.state()
 	s.connections[c] = struct{}{}
 	return c
 }
 
-// Changes 는 지금 seq 를 바로 주고, 바뀔 때마다 새 seq 를 준다. 늦게 받으면 마지막 것만 남는다.
-func (c *Connection) Changes() <-chan int { return c.changes }
+// Changes 는 지금 상태를 바로 주고, 바뀔 때마다 새 상태를 준다. 늦게 받으면 마지막 것만 남는다.
+func (c *Connection) Changes() <-chan State { return c.changes }
 
 func (c *Connection) Close() {
 	c.screen.mu.Lock()
@@ -84,29 +91,54 @@ func (c *Connection) Close() {
 	delete(c.screen.connections, c)
 }
 
-func (s *Screen) Changed(seq int) {
+// IsOpen 은 지금 열린 화면이 있는지다.
+func (s *Screen) IsOpen() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.seq = seq
+	return len(s.connections) > 0
+}
+
+func (s *Screen) state() State {
+	if s.selection == nil {
+		return State{Seq: s.seq}
+	}
+	return State{Seq: s.seq, Selection: s.selection.String()}
+}
+
+func (s *Screen) publish() {
 	for c := range s.connections {
 		select {
 		case <-c.changes:
 		default:
 		}
-		c.changes <- seq
+		c.changes <- s.state()
 	}
 }
 
-func (s *Screen) Select(a Address) {
+func (s *Screen) Changed(seq int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.selection = &a
+	s.seq = seq
+	s.publish()
 }
 
-func (s *Screen) Deselect() {
+// Select 는 사용자가 가리킨 요소를 바꾼다. nil 이면 선택을 푼다.
+func (s *Screen) Select(to *Address) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.selection = nil
+	s.selection = to
+	s.publish()
+}
+
+// SelectFrom 은 지금 선택의 주소가 was 일 때만 바꾼다. 화면이 스스로 바꿀 때 다른 화면이 그사이 고른 것을 덮지 않는다.
+func (s *Screen) SelectFrom(was string, to *Address) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state().Selection != was {
+		return
+	}
+	s.selection = to
+	s.publish()
 }
 
 // Selection 은 사용자가 가리킨 요소다. 없으면 ok 가 false 다.
@@ -127,7 +159,7 @@ func (s *Screen) Report(r Report, frames []string) error {
 	if r.Seq > s.seq || r.Seq < 0 {
 		return ErrFutureSeq
 	}
-	merged := map[string]Frame{}
+	merged := map[string]*Frame{}
 	if s.report != nil {
 		if r.Seq < s.report.Seq {
 			return nil
@@ -135,7 +167,7 @@ func (s *Screen) Report(r Report, frames []string) error {
 		maps.Copy(merged, s.report.Frames)
 	}
 	maps.Copy(merged, r.Frames)
-	maps.DeleteFunc(merged, func(name string, _ Frame) bool { return !slices.Contains(frames, name) })
+	maps.DeleteFunc(merged, func(name string, _ *Frame) bool { return !slices.Contains(frames, name) })
 	r.Frames = merged
 	s.report = &r
 	close(s.reported)
