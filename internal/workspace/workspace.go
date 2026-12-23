@@ -96,6 +96,24 @@ type Index struct {
 	Frames       []string `json:"frames"`
 }
 
+// Paths 는 목록에 있는 파일의 경로 전부다.
+func (i Index) Paths() []string {
+	var paths []string
+	if i.Instructions {
+		paths = append(paths, File{kind: Instructions}.Path())
+	}
+	if i.Tokens {
+		paths = append(paths, File{kind: Tokens}.Path())
+	}
+	for _, name := range i.Components {
+		paths = append(paths, File{kind: Component, name: name}.Path())
+	}
+	for _, name := range i.Frames {
+		paths = append(paths, File{kind: Frame, name: name}.Path())
+	}
+	return paths
+}
+
 // Workspace 는 프로젝트 폴더 하나다. 폴더 밖에 닿지 않고 심볼릭 링크는 따라가지 않는다.
 type Workspace struct {
 	root *os.Root

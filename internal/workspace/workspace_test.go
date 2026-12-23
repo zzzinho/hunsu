@@ -104,6 +104,25 @@ func TestIndex(t *testing.T) {
 	}
 }
 
+func TestIndex_Paths(t *testing.T) {
+	tests := []struct {
+		name  string
+		index workspace.Index
+		want  []string
+	}{
+		{"있는 파일의 경로를 지침, 토큰, 컴포넌트, 프레임 순으로 준다", workspace.Index{Instructions: true, Tokens: true, Components: []string{"app-button"}, Frames: []string{"home"}},
+			[]string{"INSTRUCTIONS.md", "tokens.css", "components/app-button.html", "frames/home.html"}},
+		{"없는 지침과 토큰은 뺀다", workspace.Index{Frames: []string{"home"}}, []string{"frames/home.html"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.index.Paths(); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Paths() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestRead(t *testing.T) {
 	tests := []struct {
 		name    string
