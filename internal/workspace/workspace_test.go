@@ -104,6 +104,25 @@ func TestIndex(t *testing.T) {
 	}
 }
 
+func TestIndex_Paths(t *testing.T) {
+	tests := []struct {
+		name  string
+		index workspace.Index
+		want  []string
+	}{
+		{"있는 파일의 경로를 지침, 토큰, 컴포넌트, 프레임 순으로 준다", workspace.Index{Instructions: true, Tokens: true, Components: []string{"app-button"}, Frames: []string{"home"}},
+			[]string{"INSTRUCTIONS.md", "tokens.css", "components/app-button.html", "frames/home.html"}},
+		{"없는 지침과 토큰은 뺀다", workspace.Index{Frames: []string{"home"}}, []string{"frames/home.html"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.index.Paths(); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Paths() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestRead(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -125,11 +144,7 @@ func TestRead(t *testing.T) {
 	})
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f, err := workspace.ParsePath(tt.path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, err := w.Read(f)
+			got, err := w.Read(parse(t, tt.path))
 			if !errors.Is(err, tt.wantErr) || string(got) != tt.want {
 				t.Errorf("Read(%q) = %q, %v; want %q, %v", tt.path, got, err, tt.want, tt.wantErr)
 			}
@@ -137,10 +152,11 @@ func TestRead(t *testing.T) {
 	}
 }
 
-// 내용으로 주면 심볼릭 링크를 만든다. outsideLink 는 폴더 밖 파일을, insideLink 는 폴더의 tokens.css 를 가리킨다.
+// 내용으로 주면 심볼릭 링크를 만든다. outsideLink 는 폴더 밖 파일을, insideLink 는 폴더의 tokens.css 를, folderLink 는 프로젝트 폴더를 가리킨다.
 const (
 	outsideLink = "\x00outside"
 	insideLink  = "\x00inside"
+	folderLink  = "\x00folder"
 )
 
 func writeOrLink(t *testing.T, path, content string) error {
@@ -148,6 +164,8 @@ func writeOrLink(t *testing.T, path, content string) error {
 	switch content {
 	case insideLink:
 		return os.Symlink("../tokens.css", path)
+	case folderLink:
+		return os.Symlink(".", path)
 	case outsideLink:
 	default:
 		return os.WriteFile(path, []byte(content), 0o644)
@@ -177,4 +195,106 @@ func openWith(t *testing.T, files map[string]string) *workspace.Workspace {
 	}
 	t.Cleanup(func() { w.Close() })
 	return w
+}
+
+func TestWrite(t *testing.T) {
+	tests := []struct {
+		name    string
+		files   map[string]string
+		path    string
+		want    string
+		wantErr error
+	}{
+		{"있는 파일의 내용을 바꾼다", map[string]string{"tokens.css": ":root{}"}, "tokens.css", "새 내용", nil},
+		{"폴더가 없으면 만들고 새 파일을 쓴다", nil, "components/app-button.html", "새 내용", nil},
+		{"쓰다 죽어 남은 임시 파일이 있어도 쓴다", map[string]string{"frames/.home.html.tmp": "반쯤"}, "frames/home.html", "새 내용", nil},
+		{"심볼릭 링크인 파일은 바꾸지 않는다", map[string]string{"frames/leak.html": outsideLink}, "frames/leak.html", "", workspace.ErrUnreadable},
+		{"폴더가 심볼릭 링크면 그 안에 쓰지 않는다", map[string]string{"tokens.css": ":root{}", "frames": folderLink}, "frames/home.html", "", workspace.ErrUnreadable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := openWith(t, tt.files)
+			f := parse(t, tt.path)
+			err := w.Write(f, []byte("새 내용"))
+			got, _ := w.Read(f)
+			if !errors.Is(err, tt.wantErr) || string(got) != tt.want {
+				t.Errorf("Write(%q) error = %v, 내용 %q; want %v, %q", tt.path, err, got, tt.wantErr, tt.want)
+			}
+		})
+	}
+}
+
+func TestRemove(t *testing.T) {
+	tests := []struct {
+		name    string
+		path    string
+		wantErr error
+	}{
+		{"파일을 지운다", "frames/home.html", nil},
+		{"없는 파일은 없다고 알린다", "frames/none.html", workspace.ErrNotFound},
+		{"심볼릭 링크는 지우지 않는다", "frames/leak.html", workspace.ErrUnreadable},
+	}
+	w := openWith(t, map[string]string{"frames/home.html": "", "frames/leak.html": outsideLink})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := parse(t, tt.path)
+			err := w.Remove(f)
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("Remove(%q) error = %v, want %v", tt.path, err, tt.wantErr)
+			}
+			if _, err := w.Read(f); tt.wantErr == nil && !errors.Is(err, workspace.ErrNotFound) {
+				t.Errorf("지운 뒤 Read(%q) error = %v", tt.path, err)
+			}
+		})
+	}
+}
+
+func TestRev(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		want    string
+	}{
+		{"내용의 sha256 앞 12자리다", "abc", "ba7816bf8f01"},
+		{"빈 파일에도 rev 가 있다", "", "e3b0c44298fc"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := workspace.Rev([]byte(tt.content)); got != tt.want {
+				t.Errorf("Rev(%q) = %q, want %q", tt.content, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestStateDir(t *testing.T) {
+	tests := []struct {
+		name    string
+		files   map[string]string
+		wantErr error
+	}{
+		{"없으면 만들어 연다", nil, nil},
+		{"있으면 그대로 연다", map[string]string{".hunsu/x": ""}, nil},
+		{"심볼릭 링크면 거부한다", map[string]string{"tokens.css": "", ".hunsu": folderLink}, workspace.ErrUnreadable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			state, err := openWith(t, tt.files).StateDir()
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("StateDir() error = %v, want %v", err, tt.wantErr)
+			}
+			if err == nil {
+				state.Close()
+			}
+		})
+	}
+}
+
+func parse(t *testing.T, path string) workspace.File {
+	t.Helper()
+	f, err := workspace.ParsePath(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
 }

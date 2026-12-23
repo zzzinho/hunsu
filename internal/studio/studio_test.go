@@ -10,6 +10,8 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"hunsu/internal/changes"
+	"hunsu/internal/screen"
 	"hunsu/internal/studio"
 	"hunsu/internal/workspace"
 )
@@ -32,7 +34,7 @@ func TestHandler(t *testing.T) {
 		{"화면을 준다", "/", "127.0.0.1:7790", response{200, "text/html; charset=utf-8", "", "<p>화면</p>"}},
 		{"화면의 테스트 파일은 주지 않는다", "/canvas.test.mjs", "127.0.0.1:7790", response{404, plain, "", "404 page not found\n"}},
 		{"프로젝트 파일 목록을 JSON 으로 준다", "/api/index", "127.0.0.1:7790", response{200, "application/json", "no-store",
-			`{"instructions":true,"tokens":true,"components":["app-button"],"frames":["home"]}` + "\n"}},
+			`{"instructions":true,"tokens":true,"components":["app-button"],"frames":["home"],"seq":0}` + "\n"}},
 		{"지침 문서의 원문을 준다", "/project/INSTRUCTIONS.md", "127.0.0.1:7790", response{200, plain, "no-store", "# 지침"}},
 		{"토큰 파일의 원문을 준다", "/project/tokens.css", "127.0.0.1:7790", response{200, plain, "no-store", ":root{}"}},
 		{"컴포넌트 HTML 은 실행되지 않게 글로 준다", "/project/components/app-button.html", "127.0.0.1:7790", response{200, plain, "no-store", "<template>버튼</template>"}},
@@ -43,10 +45,7 @@ func TestHandler(t *testing.T) {
 		{"화면과 API 는 접근 제한을 거친다", "/api/index", "evil.test", response{403, plain, "", "unknown host\n"}},
 		{"상태 확인은 접근 제한을 거치지 않는다", "/healthz", "10.0.0.7:7790", response{200, plain, "", "ok\n"}},
 	}
-	h := studio.New(open(t), fstest.MapFS{
-		"index.html":      {Data: []byte("<p>화면</p>")},
-		"canvas.test.mjs": {Data: []byte("test('…')")},
-	}, []string{"127.0.0.1", "localhost"})
+	h := studio.New(open(t))
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			req := httptest.NewRequest("GET", tt.path, nil)
@@ -65,7 +64,7 @@ func TestHandler(t *testing.T) {
 	}
 }
 
-func open(t *testing.T) *workspace.Workspace {
+func open(t *testing.T) studio.Options {
 	t.Helper()
 	dir := t.TempDir()
 	files := map[string]string{
@@ -95,5 +94,14 @@ func open(t *testing.T) *workspace.Workspace {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { w.Close() })
-	return w
+	s := screen.New()
+	log, err := changes.Open(w, s.Changed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { log.Close() })
+	return studio.Options{Workspace: w, Changes: log, Screen: s, Hosts: []string{"127.0.0.1", "localhost"}, UI: fstest.MapFS{
+		"index.html":      {Data: []byte("<p>화면</p>")},
+		"canvas.test.mjs": {Data: []byte("test('…')")},
+	}}
 }
