@@ -17,6 +17,7 @@ const components = new Map([
 test('usedComponents', (t) => table(t, [
   ['프레임이 직접 쓰는 컴포넌트와 그것을 거쳐 쓰는 컴포넌트를 모두 찾는다', '<hunsu-frame><post-card></post-card></hunsu-frame>', ['post-card', 'user-badge']],
   ['서로를 담는 컴포넌트에서도 끝난다', '<loop-a></loop-a>', ['loop-a', 'loop-b']],
+  ['대문자로 쓴 태그도 HTML 처럼 같은 컴포넌트다', '<Sys-Bar></Sys-Bar>', ['sys-bar']],
   ['주석 안의 태그는 쓰는 것이 아니다', '<!-- <post-card> 를 뺐다 --><sys-bar></sys-bar>', ['sys-bar']],
   ['프로젝트에 없는 컴포넌트는 넣지 않는다', '<x-missing></x-missing>', []],
   ['이름이 앞부분만 같은 컴포넌트와 헷갈리지 않는다', '<sys-bar-wide></sys-bar-wide>', []],
