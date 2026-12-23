@@ -1,7 +1,9 @@
-// Package workspace 는 v3 프로젝트 폴더의 파일을 종류와 이름으로 읽는다. 파일 안은 해석하지 않는다.
+// Package workspace 는 v3 프로젝트 폴더의 파일을 종류와 이름으로 읽고 쓴다. 파일 안은 해석하지 않는다.
 package workspace
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +13,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"hunsu/internal/atomicfile"
 )
 
 type Kind int
@@ -44,6 +48,8 @@ var kinds = []kindRule{
 }
 
 const ext = ".html"
+
+const stateDir = ".hunsu"
 
 // File 은 검증된 프로젝트 파일 하나다. ParsePath 로만 만든다.
 type File struct {
@@ -186,4 +192,57 @@ func (w *Workspace) read(path string) ([]byte, error) {
 		return nil, ErrUnreadable
 	}
 	return io.ReadAll(file)
+}
+
+// Rev 는 파일 내용의 판이다. 내용이 같으면 같다.
+func Rev(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])[:12]
+}
+
+// Write 는 파일의 내용을 통째로 바꾼다. 없으면 만든다. 읽는 쪽은 이전 내용이나 새 내용만 본다.
+func (w *Workspace) Write(f File, data []byte) error {
+	if dir := rule(f.kind).dir; dir != "" {
+		if err := w.makeDir(dir); err != nil {
+			return err
+		}
+	}
+	if _, err := w.regular(f.Path()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%w: %s", err, f.Path())
+	}
+	return atomicfile.Write(w.root, f.Path(), data)
+}
+
+func (w *Workspace) Remove(f File) error {
+	_, err := w.regular(f.Path())
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%w: %s", ErrNotFound, f.Path())
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %s", err, f.Path())
+	}
+	return w.root.Remove(f.Path())
+}
+
+// StateDir 은 hunsu 가 프로젝트에 두는 자기 상태의 폴더(.hunsu)를 연다. 없으면 만든다.
+func (w *Workspace) StateDir() (*os.Root, error) {
+	if err := w.makeDir(stateDir); err != nil {
+		return nil, err
+	}
+	return w.root.OpenRoot(stateDir)
+}
+
+// 심볼릭 링크인 폴더에는 쓰지 않는다.
+func (w *Workspace) makeDir(dir string) error {
+	info, err := w.root.Lstat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return w.root.Mkdir(dir, 0o755)
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%w: %s is not a folder", ErrUnreadable, dir)
+	}
+	return nil
 }
