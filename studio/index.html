@@ -12,8 +12,22 @@
 <header>
   <strong>hunsu</strong>
   <span id="status">불러오는 중…</span>
+  <span id="connection" role="status" hidden>서버와 끊겼다. 다시 잇는 중…</span>
+  <span id="notice" role="status"></span>
 </header>
 <ul id="problems" hidden></ul>
-<main id="canvas"></main>
+<div id="work">
+  <main id="canvas"></main>
+  <aside id="panel">
+    <section>
+      <h2>선택한 요소</h2>
+      <div id="selection"></div>
+    </section>
+    <section>
+      <h2>바뀐 기록</h2>
+      <div id="changes"></div>
+    </section>
+  </aside>
+</div>
 </body>
 </html>

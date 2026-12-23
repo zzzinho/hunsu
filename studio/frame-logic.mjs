@@ -1,5 +1,8 @@
 // 프레임 렌더러의 판단. DOM 을 쓰지 않는다.
 
+// 도구 화면을 안에 띄우거나, 문서를 옮기거나, 밖의 것을 불러오는 태그. 그리기 전에 지운다. srcdoc 은 CSP 의 frame-src 가 막지 못한다.
+export const REMOVED_TAGS = ['script', 'iframe', 'frame', 'object', 'embed', 'meta', 'base', 'link'];
+
 export function parseMeta(text) {
   if (text == null) return { states: [], props: {} };
   let meta;
@@ -15,11 +18,6 @@ export function parseMeta(text) {
 
 export function propStyles(props, attrs) {
   return Object.fromEntries(Object.entries(props).map(([name, unit]) => [`--${name}`, attrs[name] == null ? null : attrs[name] + unit]));
-}
-
-// custom element 이름에는 - 가 있고, HTML 의 내장 태그에는 없다.
-export function undefinedTags(tags, isDefined) {
-  return [...new Set(tags)].filter((tag) => tag.includes('-') && !isDefined(tag)).sort();
 }
 
 // hosts 는 tag 를 담은 컴포넌트들이다. 가까운 것이 먼저다. 순환이면 바깥부터 tag 까지의 경로를 준다.

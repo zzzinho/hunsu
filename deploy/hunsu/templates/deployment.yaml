@@ -30,6 +30,13 @@ spec:
         - name: hunsu
           image: {{ required "image must be set" .Values.image | quote }}
           args: ["serve", "-addr", "0.0.0.0:8080", "-host", {{ required "host must be set" .Values.host | quote }}, "/data"]
+          env:
+            # Secret 은 homeops 가 OpenBao 에서 만든다
+            - name: HUNSU_MCP_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: hunsu-secret
+                  key: HUNSU_MCP_TOKEN
           ports:
             - name: http
               containerPort: 8080

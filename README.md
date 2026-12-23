@@ -125,6 +125,31 @@ hunsu 는 표준 MCP(Streamable HTTP) 서버를 연다. 에이전트가 브라�
 
 토큰은 `~/Library/Application Support/hunsu/mcp-token`(0600)에 한 번 만들어 재사용한다.
 
+## v3: 서비스로 띄우기 (개발 중)
+
+`hunsu serve` 는 디자인을 컴포넌트와 프레임으로 나눠 다루는 새 화면이다. 화면에서 요소를 클릭하고 에이전트에게 "이거 더 크게" 라고 하면 그 부분만 바뀐다. LLM 은 부르지 않는다. 고치는 것은 MCP 로 붙은 에이전트다.
+
+```bash
+export HUNSU_MCP_TOKEN=$(openssl rand -hex 24)
+hunsu serve ~/designs-v3                        # http://127.0.0.1:7790. 폴더는 미리 있어야 한다
+claude mcp add --transport http hunsu http://127.0.0.1:7790/mcp -H "Authorization: Bearer $HUNSU_MCP_TOKEN"
+```
+
+- 폴더는 `tokens.css`, `components/<이름>.html`, `frames/<이름>.html`, `INSTRUCTIONS.md`(에이전트가 따를 규칙)로 이룬다. 파일 형식은 에이전트가 `guide` 로 읽는다. v2 의 폴더와 다르다.
+- `HUNSU_MCP_TOKEN` 이 없으면 화면만 뜨고 `/mcp` 는 열리지 않는다.
+- 오른쪽 패널에 선택한 요소의 주소·크기·스타일과 바뀐 기록이 나온다. 되돌리기는 마지막 것부터 하나씩 한다.
+
+| 도구 | 동작 |
+|---|---|
+| `guide` | 프로젝트의 규칙, 파일 형식, 파일 목록 |
+| `selection` | 화면에서 클릭한 요소의 주소, 파일, 쓰는 프레임, 잰 값 |
+| `read` | 파일 읽기 |
+| `inspect` | 요소와 그 안의 실제 위치, 크기, 스타일 |
+| `apply` | 고치기. 한 번이 되돌리기 하나다. 다시 그린 뒤의 문제를 함께 답한다 |
+| `undo` | 마지막으로 바꾼 것 되돌리기 |
+
+기획과 순서는 [`PLAN.md`](PLAN.md) 12.
+
 ## 단축키
 
 | 키 | 동작 |
@@ -164,7 +189,7 @@ Chrome 이 있으면 provider 에게 `screenshot` 도구만 둔 MCP 서버(`/mcp
 ## 개발
 
 ```bash
-go test ./... && node --test web/
+go test ./... && node --test web/ studio/
 ```
 
 | 경로 | 책임 |
@@ -182,6 +207,9 @@ go test ./... && node --test web/
 | `internal/ui` | 브라우저 화면 상태와 명령 |
 | `internal/mcp`, `internal/mcptools` | MCP 서버·인증, hunsu 도구 |
 | `web/` | 브라우저 UI (빌드 없는 JS 모듈) |
+| `serve.go`, `internal/studio`, `studio/` | v3 의 조립, HTTP, 화면 |
+| `internal/workspace`, `internal/atomicfile`, `internal/changes` | v3 의 프로젝트 파일, 안전한 쓰기, 바뀐 기록과 되돌리기 |
+| `internal/screen`, `internal/agent` | v3 의 선택과 잰 값, 에이전트용 MCP 도구 |
 
 외부 의존성 없음. 코드 규칙은 [`CLAUDE.md`](CLAUDE.md), 결정과 측정값은 [`PLAN.md`](PLAN.md).
 

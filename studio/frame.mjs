@@ -1,45 +1,33 @@
 // 프레임 하나를 그리는 렌더러. 캔버스가 프레임마다 iframe 으로 이 문서를 연다. 주고받는 것은 contract.mjs 에 있다.
-import { PROBLEMS, READY, RENDER, RENDERED, componentFile } from './contract.mjs';
-import { nestingCycle, parseMeta, propStyles, undefinedTags, violationMessage } from './frame-logic.mjs';
+import { indexAddresses } from './address.mjs';
+import { CLEAR, HOVER, MARK, MARKED, PICK, PROBLEMS, READY, RENDER, RENDERED, SCROLLED, componentFile } from './contract.mjs';
+import { REMOVED_TAGS, nestingCycle, propStyles, violationMessage } from './frame-logic.mjs';
+import { measure, rectOf, settled } from './measure.mjs';
+import { watchPointer } from './pointer.mjs';
+import { parseComponent, parseFrame } from './source.mjs';
 
 const send = (message) => parent.postMessage(message, location.origin);
 
 let frameFile = '';
 // 그리기를 마칠 때까지 모아 RENDERED 로 보내고, 그 뒤에 찾은 문제는 바로 PROBLEMS 로 보낸다.
 let unsent = [];
-function report(file, message) {
-  if (unsent) unsent.push({ file, message });
-  else send({ type: PROBLEMS, problems: [{ file, message }] });
+function report(file, message, more = {}) {
+  const problem = { file, message, ...more };
+  if (unsent) unsent.push(problem);
+  else send({ type: PROBLEMS, problems: [problem] });
 }
 
 addEventListener('error', (e) => report(frameFile, e.message));
 addEventListener('unhandledrejection', (e) => report(frameFile, String(e.reason?.message ?? e.reason)));
-document.addEventListener('securitypolicyviolation', (e) => report(frameFile, violationMessage(e)));
-
-// 프레임 안의 링크가 이 문서를 다른 곳으로 보내지 않게 한다. 도구 창으로 나가는 이동은 iframe 의 sandbox 가 막는다.
-document.addEventListener('click', (e) => {
-  if (e.composedPath().some((node) => node.localName === 'a' || node.localName === 'area')) e.preventDefault();
-}, true);
+document.addEventListener('securitypolicyviolation', (e) => report(frameFile, violationMessage(e), { blocked: e.blockedURI }));
 
 const BASE_CSS = '*, *::before, *::after { box-sizing: border-box; }\n';
 
-// CSP 가 스크립트를 막지만, 막힌 스크립트도 문서에 남지 않게 지운다.
-function withoutScripts(root, file) {
-  const scripts = root.querySelectorAll('script');
-  if (scripts.length) report(file, `스크립트는 실행하지 않는다 (<script> ${scripts.length}개)`);
-  scripts.forEach((s) => s.remove());
+// 있다는 것은 캔버스의 형식 검사가 알린다. 템플릿 안의 템플릿은 querySelectorAll 이 보지 않는다.
+function withoutRemoved(root) {
+  root.querySelectorAll(REMOVED_TAGS.join()).forEach((el) => el.remove());
+  root.querySelectorAll('template').forEach((template) => withoutRemoved(template.content));
   return root;
-}
-
-function parseComponent(name, src) {
-  const doc = new DOMParser().parseFromString(src, 'text/html');
-  const template = doc.querySelector('template');
-  if (!template) throw new Error('<template> 이 없다');
-  return {
-    meta: parseMeta(doc.querySelector('script[data-meta]')?.textContent ?? null),
-    template: withoutScripts(template.content, componentFile(name)),
-    css: BASE_CSS + (doc.querySelector('style')?.textContent ?? ''),
-  };
 }
 
 function hostTags(el) {
@@ -52,9 +40,9 @@ function mount(el, def) {
   const cycle = nestingCycle(el.localName, hostTags(el));
   if (cycle) throw new Error(`자기 자신을 담는다 (${cycle.join(' → ')})`);
   const root = el.attachShadow({ mode: 'open' });
-  root.append(Object.assign(document.createElement('style'), { textContent: def.css }), document.importNode(def.template, true));
+  root.append(Object.assign(document.createElement('style'), { textContent: BASE_CSS + def.css }), withoutRemoved(document.importNode(def.template, true)));
   const attrs = Object.fromEntries([...el.attributes].map((a) => [a.name, a.value]));
-  for (const [name, value] of Object.entries(propStyles(def.meta.props, attrs))) {
+  for (const [name, value] of Object.entries(propStyles(def.props, attrs))) {
     if (value == null) el.style.removeProperty(name);
     else el.style.setProperty(name, value);
   }
@@ -66,7 +54,7 @@ function mount(el, def) {
 
 // custom element 콜백 안의 예외는 호출한 쪽으로 오지 않고 콘솔에만 찍힌다.
 function defineComponent({ name, src }) {
-  const def = parseComponent(name, src);
+  const def = parseComponent(src);
   customElements.define(name, class extends HTMLElement {
     connectedCallback() {
       if (this.shadowRoot) return;
@@ -77,10 +65,6 @@ function defineComponent({ name, src }) {
       }
     }
   });
-}
-
-function allTags(root) {
-  return [...root.querySelectorAll('*')].flatMap((el) => [el.localName, ...(el.shadowRoot ? allTags(el.shadowRoot) : [])]);
 }
 
 function render({ frame: { file, src }, tokens, components }) {
@@ -94,22 +78,73 @@ function render({ frame: { file, src }, tokens, components }) {
       report(componentFile(component.name), e.message);
     }
   }
-  const tree = new DOMParser().parseFromString(src, 'text/html').querySelector('hunsu-frame');
-  if (!tree) throw new Error('<hunsu-frame> 이 없다');
-  document.body.append(withoutScripts(document.importNode(tree, true), file));
-  const missing = undefinedTags(allTags(document.body), (tag) => !!customElements.get(tag));
-  if (missing.length) report(file, `정의되지 않은 컴포넌트 ${missing.map((t) => `<${t}>`).join(', ')}`);
+  const frame = withoutRemoved(document.importNode(parseFrame(src).frame, true));
+  document.body.append(frame);
+  return frame;
 }
 
+const elements = new Map([['', null]]);
+let frame = null;
+let marked = null;
+
+const rectAt = (path) => rectOf(elements.get(path), frame);
+
+function mark(path) {
+  marked = path;
+  if (path !== null) send({ type: MARKED, rect: rectAt(path) });
+}
+
+function scrollPositions() {
+  return [...elements].filter(([, el]) => el.scrollLeft || el.scrollTop).map(([path, el]) => ({ path, left: el.scrollLeft, top: el.scrollTop }));
+}
+
+function restoreScroll(positions) {
+  for (const { path, left, top } of positions) Object.assign(elements.get(path) ?? {}, { scrollLeft: left, scrollTop: top });
+}
+
+function startPointing(owner) {
+  watchPointer({
+    ownerOf: (el) => owner.get(el) ?? '',
+    hover: (path) => send({ type: HOVER, path, rect: path === null ? null : rectAt(path) }),
+    pick: (path) => send({ type: PICK, path }),
+    clear: () => send({ type: CLEAR }),
+  });
+  addEventListener('scroll', () => {
+    send({ type: SCROLLED, scroll: scrollPositions() });
+    mark(marked);
+  }, true);
+}
+
+async function draw({ input, scroll }) {
+  frame = render(input);
+  const { entries, owner } = indexAddresses(frame);
+  elements.set('', frame);
+  entries.forEach(({ path, el }) => elements.set(path, el));
+  await settled(frame);
+  const nodes = measure(frame, entries);
+  restoreScroll(scroll);
+  startPointing(owner);
+  return nodes;
+}
+
+const handlers = {
+  async [RENDER](message) {
+    // null 이면 그리지 못한 것이다.
+    let nodes = null;
+    try {
+      nodes = await draw(message);
+    } catch (e) {
+      report(frameFile, e.message);
+    }
+    send({ type: RENDERED, output: { problems: unsent, nodes } });
+    unsent = null;
+  },
+  [MARK]: ({ path }) => mark(path),
+};
+
 addEventListener('message', (e) => {
-  if (e.source !== parent || e.origin !== location.origin || e.data?.type !== RENDER) return;
-  try {
-    render(e.data.input);
-  } catch (err) {
-    report(frameFile, err.message);
-  }
-  send({ type: RENDERED, output: { problems: unsent } });
-  unsent = null;
+  if (e.source !== parent || e.origin !== location.origin) return;
+  handlers[e.data?.type]?.(e.data);
 });
 
 send({ type: READY });

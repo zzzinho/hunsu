@@ -1,24 +1,78 @@
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
 body { display: flex; flex-direction: column; font: 14px/1.4 system-ui, -apple-system, sans-serif; color: #1f2328; background: #e9eaec; }
 
 header { display: flex; align-items: baseline; gap: 12px; padding: 8px 16px; background: #fff; border-bottom: 1px solid #d0d4d9; }
 #status { color: #59636e; }
+#connection, #notice { color: #a40e26; }
 
-#problems { margin: 0; padding: 8px 16px 8px 32px; background: #fff4f2; color: #a40e26; border-bottom: 1px solid #f3b8b0; }
+#problems { flex: none; max-height: 30vh; overflow: auto; margin: 0; padding: 8px 16px 8px 32px; background: #fff4f2; color: #a40e26; border-bottom: 1px solid #f3b8b0; }
+
+#work { flex: 1; min-height: 0; display: flex; }
 
 #canvas {
   --gap: 32px;
   --pad: 24px;
-  flex: 1; overflow: auto;
+  flex: 1; min-width: 0; overflow: auto;
   display: flex; flex-wrap: wrap; align-items: flex-start; align-content: flex-start;
   gap: var(--gap); padding: var(--pad);
 }
 
 .frame-card { display: flex; flex-direction: column; gap: 6px; width: calc(var(--w) * var(--scale, 1) * 1px); }
-.frame-card:has(.frame-error) { width: auto; }
+.frame-card:has(.frame-error:not([hidden])) { width: auto; }
 .frame-title { margin: 0; font-size: 12px; font-weight: 500; color: #59636e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frame-box { position: relative; width: calc(var(--w) * var(--scale, 1) * 1px); height: calc(var(--h) * var(--scale, 1) * 1px); }
+.frame-screen { position: absolute; inset: 0; overflow: hidden; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); }
 /* iframe 은 프레임 크기 그대로 두고 그림만 줄인다. 프레임 안의 뷰포트(vh, 미디어 쿼리)는 축소와 무관하게 프레임 크기다. */
-.frame-box { width: calc(var(--w) * var(--scale, 1) * 1px); height: calc(var(--h) * var(--scale, 1) * 1px); overflow: hidden; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.18); }
-.frame-box iframe { display: block; border: 0; width: calc(var(--w) * 1px); height: calc(var(--h) * 1px); transform: scale(var(--scale, 1)); transform-origin: 0 0; }
+.frame-screen iframe { position: absolute; top: 0; left: 0; border: 0; width: calc(var(--w) * 1px); height: calc(var(--h) * 1px); transform: scale(var(--scale, 1)); transform-origin: 0 0; }
+.frame-drawing { visibility: hidden; }
 .frame-error { margin: 0; padding: 12px; width: 280px; background: #fff4f2; color: #a40e26; white-space: pre-wrap; }
+
+/* 외곽선은 프레임 좌표(--x, --y, --rw, --rh)로 받아 배율만큼 줄인다. 선의 두께는 줄이지 않는다. */
+.outlines { position: absolute; inset: 0; pointer-events: none; clip-path: inset(-3px); }
+.outline {
+  position: absolute;
+  left: calc(var(--x) * var(--scale, 1) * 1px); top: calc(var(--y) * var(--scale, 1) * 1px);
+  width: calc(var(--rw) * var(--scale, 1) * 1px); height: calc(var(--rh) * var(--scale, 1) * 1px);
+}
+.outline-hover { box-shadow: 0 0 0 1px #0969da; }
+.outline-selected { box-shadow: 0 0 0 2px #0969da, 0 0 0 3px #fff; }
+
+#panel { flex: none; width: 280px; overflow: auto; background: #f6f7f8; border-left: 1px solid #d0d4d9; font-size: 12px; overflow-wrap: anywhere; }
+#panel section { padding: 12px 16px 16px; }
+#panel section + section { border-top: 1px solid #d0d4d9; }
+#panel h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; }
+#panel button { font: inherit; color: #1f2328; background: #fff; border: 1px solid #d0d4d9; border-radius: 4px; padding: 1px 6px; cursor: pointer; }
+#panel button:hover:not(:disabled) { background: #eceef0; }
+#panel button:disabled { cursor: default; }
+.hint { margin: 0; color: #59636e; }
+.talk { margin-bottom: 12px; }
+
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; row-gap: 2px; margin: 0 0 8px -4px; }
+#panel .crumbs button { border: 0; background: none; padding: 1px 4px; color: #0969da; }
+#panel .crumbs button:disabled { color: #1f2328; font-weight: 600; }
+.crumbs button + button::before { content: '›'; margin-right: 6px; color: #818b98; font-weight: 400; }
+
+.address { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
+.address code { flex: 1; padding: 2px 0; font: 11px/1.4 ui-monospace, Menlo, monospace; user-select: all; }
+.address button { flex: none; }
+
+#panel dl { display: grid; grid-template-columns: 76px 1fr; gap: 4px 8px; margin: 0; }
+#panel dl + dl { margin-top: 12px; padding-top: 12px; border-top: 1px solid #e3e6e9; }
+#panel dl.style { grid-template-columns: 108px 1fr; }
+#panel dt { color: #59636e; }
+#panel dd { margin: 0; }
+.swatch { display: inline-block; width: 10px; height: 10px; margin-right: 5px; border: 1px solid rgb(0 0 0 / 0.2); border-radius: 2px; background: var(--color); }
+.frame-links { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.changes { list-style: none; margin: 0; padding: 0; }
+.changes li { padding: 8px 0; border-top: 1px solid #e3e6e9; }
+.changes li:first-child { padding-top: 0; border-top: 0; }
+.change-files, .change-who { color: #59636e; }
+.change-who { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
+
+@media (max-width: 800px) {
+  #work { flex-direction: column; }
+  #panel { width: auto; max-height: 40%; border-left: 0; border-top: 1px solid #d0d4d9; }
+}
