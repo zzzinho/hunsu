@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -182,10 +183,16 @@ func (t tools) rendered(ctx context.Context, seq int) string {
 	case len(report.Problems) == 0:
 		return "Rendered. No problems."
 	}
+	return "Rendered with problems. The change stays applied." + problemList(report.Problems)
+}
+
+// problemList 는 문제를 한 줄에 하나씩 적는다. files 를 주면 그 파일의 것만이다.
+func problemList(problems []screen.Problem, files ...string) string {
 	var out strings.Builder
-	out.WriteString("Rendered with problems. The change stays applied.")
-	for _, p := range report.Problems {
-		fmt.Fprintf(&out, "\n- %s: %s", p.File, p.Message)
+	for _, p := range problems {
+		if len(files) == 0 || slices.Contains(files, p.File) {
+			fmt.Fprintf(&out, "\n- %s: %s", p.File, p.Message)
+		}
 	}
 	return out.String()
 }

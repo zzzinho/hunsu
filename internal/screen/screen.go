@@ -39,10 +39,11 @@ type Frame struct {
 }
 
 // Report 는 화면이 Seq 의 프로젝트를 그린 결과다. 화면이 보낼 때 Frames 에는 다시 그린 프레임만 있고, Screen 이 주는 것에는 전부 있다.
+// 그리지 못한 프레임은 nil 이다. 앞에 그린 값은 지금 파일의 것이 아니므로 남기지 않는다.
 type Report struct {
-	Seq      int              `json:"seq"`
-	Problems []Problem        `json:"problems"`
-	Frames   map[string]Frame `json:"frames"`
+	Seq      int               `json:"seq"`
+	Problems []Problem         `json:"problems"`
+	Frames   map[string]*Frame `json:"frames"`
 }
 
 type Screen struct {
@@ -158,7 +159,7 @@ func (s *Screen) Report(r Report, frames []string) error {
 	if r.Seq > s.seq || r.Seq < 0 {
 		return ErrFutureSeq
 	}
-	merged := map[string]Frame{}
+	merged := map[string]*Frame{}
 	if s.report != nil {
 		if r.Seq < s.report.Seq {
 			return nil
@@ -166,7 +167,7 @@ func (s *Screen) Report(r Report, frames []string) error {
 		maps.Copy(merged, s.report.Frames)
 	}
 	maps.Copy(merged, r.Frames)
-	maps.DeleteFunc(merged, func(name string, _ Frame) bool { return !slices.Contains(frames, name) })
+	maps.DeleteFunc(merged, func(name string, _ *Frame) bool { return !slices.Contains(frames, name) })
 	r.Frames = merged
 	s.report = &r
 	close(s.reported)

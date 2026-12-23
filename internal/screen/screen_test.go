@@ -12,7 +12,7 @@ import (
 )
 
 func TestReport(t *testing.T) {
-	frame := func(width float64) screen.Frame { return screen.Frame{Width: width} }
+	frame := func(width float64) *screen.Frame { return &screen.Frame{Width: width} }
 	problem := []screen.Problem{{File: "frames/home.html", Message: "문제"}}
 	tests := []struct {
 		name    string
@@ -22,20 +22,23 @@ func TestReport(t *testing.T) {
 		wantErr error
 	}{
 		{"보고에 없는 프레임은 앞의 보고에서 이어 쓴다",
-			[]screen.Report{{Seq: 1, Frames: map[string]screen.Frame{"home": frame(1), "feed": frame(1)}}, {Seq: 2, Frames: map[string]screen.Frame{"home": frame(2)}}},
-			[]string{"home", "feed"}, screen.Report{Seq: 2, Frames: map[string]screen.Frame{"home": frame(2), "feed": frame(1)}}, nil},
+			[]screen.Report{{Seq: 1, Frames: map[string]*screen.Frame{"home": frame(1), "feed": frame(1)}}, {Seq: 2, Frames: map[string]*screen.Frame{"home": frame(2)}}},
+			[]string{"home", "feed"}, screen.Report{Seq: 2, Frames: map[string]*screen.Frame{"home": frame(2), "feed": frame(1)}}, nil},
+		{"그리지 못한 프레임(null)은 앞의 값을 버리고 그리지 못했다는 것만 남긴다",
+			[]screen.Report{{Seq: 1, Frames: map[string]*screen.Frame{"home": frame(1)}}, {Seq: 2, Frames: map[string]*screen.Frame{"home": nil}}, {Seq: 2}},
+			[]string{"home"}, screen.Report{Seq: 2, Frames: map[string]*screen.Frame{"home": nil}}, nil},
 		{"문제는 마지막 보고의 것만 남는다",
 			[]screen.Report{{Seq: 1, Problems: problem}, {Seq: 2}},
-			nil, screen.Report{Seq: 2, Frames: map[string]screen.Frame{}}, nil},
+			nil, screen.Report{Seq: 2, Frames: map[string]*screen.Frame{}}, nil},
 		{"프로젝트에서 없어진 프레임은 버린다",
-			[]screen.Report{{Seq: 1, Frames: map[string]screen.Frame{"home": frame(1), "feed": frame(1)}}, {Seq: 2}},
-			[]string{"home"}, screen.Report{Seq: 2, Frames: map[string]screen.Frame{"home": frame(1)}}, nil},
+			[]screen.Report{{Seq: 1, Frames: map[string]*screen.Frame{"home": frame(1), "feed": frame(1)}}, {Seq: 2}},
+			[]string{"home"}, screen.Report{Seq: 2, Frames: map[string]*screen.Frame{"home": frame(1)}}, nil},
 		{"지금보다 오래된 seq 의 보고도 받아 둔다",
 			[]screen.Report{{Seq: 1, Problems: problem}},
-			nil, screen.Report{Seq: 1, Problems: problem, Frames: map[string]screen.Frame{}}, nil},
+			nil, screen.Report{Seq: 1, Problems: problem, Frames: map[string]*screen.Frame{}}, nil},
 		{"늦은 화면의 보고는 앞선 화면의 보고를 덮지 않는다",
 			[]screen.Report{{Seq: 2}, {Seq: 1, Problems: problem}},
-			nil, screen.Report{Seq: 2, Frames: map[string]screen.Frame{}}, nil},
+			nil, screen.Report{Seq: 2, Frames: map[string]*screen.Frame{}}, nil},
 		{"아직 없는 seq 의 보고는 거부한다", []screen.Report{{Seq: 3}}, nil, screen.Report{}, screen.ErrFutureSeq},
 	}
 	for _, tt := range tests {

@@ -61,7 +61,7 @@ func TestWrite(t *testing.T) {
 	const json = "application/json"
 	const report = `{"seq": 1, "problems": [{"file": "frames/home.html", "message": "문제"}], "frames": {"home": {"width": 10, "height": 20, "nodes": []}, "none": {}}}`
 	drawn := screen.Report{Seq: 1, Problems: []screen.Problem{{File: "frames/home.html", Message: "문제"}},
-		Frames: map[string]screen.Frame{"home": {Width: 10, Height: 20, Nodes: []screen.Node{}}}}
+		Frames: map[string]*screen.Frame{"home": {Width: 10, Height: 20, Nodes: []screen.Node{}}}}
 	type state struct {
 		Selection string
 		Report    screen.Report
@@ -83,6 +83,8 @@ func TestWrite(t *testing.T) {
 		{"사라진 요소의 선택은 was 가 지금 선택일 때 푼다", "PUT /api/selection", page, json, `{"address": "", "was": "home:old"}`, 204, "", state{Seq: 1}},
 		{"was 가 지금 선택이 아니면 다른 화면이 고른 것을 그대로 둔다", "PUT /api/selection", page, json, `{"address": "", "was": "home:gone"}`, 204, "", before},
 		{"화면이 그린 결과를 받고 프로젝트에 없는 프레임은 버린다", "POST /api/render", page, json, report, 204, "", state{Selection: "home:old", Report: drawn, Seq: 1}},
+		{"null 은 그 프레임을 그리지 못했다는 보고다", "POST /api/render", page, json, `{"seq": 1, "frames": {"home": null}}`, 204, "",
+			state{Selection: "home:old", Report: screen.Report{Seq: 1, Frames: map[string]*screen.Frame{"home": nil}}, Seq: 1}},
 		{"가장 최근의 수정을 되돌리고 새 seq 를 준다", "POST /api/undo", page, json, `{"seq": 1}`, 200, `{"seq":2}`, state{Selection: "home:old", Seq: 2}},
 		{"게이트웨이가 TLS 를 끝낸 https 화면의 쓰기를 받는다", "PUT /api/selection", "https://127.0.0.1:7790", json, `{"address": ""}`, 204, "", state{Seq: 1}},
 		{"문자 집합을 붙인 JSON 도 받는다", "PUT /api/selection", page, json + "; charset=utf-8", `{"address": ""}`, 204, "", state{Seq: 1}},

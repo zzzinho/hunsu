@@ -19,8 +19,12 @@ var (
 	errNoSelection = errors.New("nothing is selected. Ask the user to click the element on the hunsu screen")
 	errNoFrame     = errors.New("there is no such frame in the project")
 	errNotMeasured = errors.New("this frame is not measured yet. Ask the user to open or reload the hunsu screen")
+	errNotDrawn    = errors.New("this frame could not be drawn")
 	errNoElement   = errors.New("no element with this address was drawn. Inspect the frame to see the addresses")
 )
+
+// measuredAt 은 잰 값의 자리가 무엇을 기준으로 하는지다. 화면은 스크롤을 되돌리기 전에 잰다.
+const measuredAt = "CSS px, from the frame's top left before any scrolling"
 
 func (t tools) inspect(_ context.Context, args json.RawMessage) (string, error) {
 	var in struct {
@@ -41,14 +45,17 @@ func (t tools) inspect(_ context.Context, args json.RawMessage) (string, error) 
 	if !ok {
 		return "", errNotMeasured
 	}
+	if frame == nil {
+		return "", fmt.Errorf("%s%w. Fix its problems:%s", t.staleness(report), errNotDrawn, problemList(report.Problems, address.Frame.Path()))
+	}
 	under := slices.DeleteFunc(slices.Clone(frame.Nodes), func(n screen.Node) bool { return !address.Contains(n.Path) })
 	if len(under) == 0 && address.Path != "" {
 		return "", fmt.Errorf("%s%w", t.staleness(report), errNoElement)
 	}
 	var out strings.Builder
 	out.WriteString(t.staleness(report))
-	fmt.Fprintf(&out, "frame %s %s×%s. Each line: path  x,y width×height  <component>  \"text\"  style (CSS px, from the frame's top left)\n",
-		address.Frame.Name(), number(frame.Width), number(frame.Height))
+	fmt.Fprintf(&out, "frame %s %s×%s. Each line: path  x,y width×height  <component>  \"text\"  style (%s)\n",
+		address.Frame.Name(), number(frame.Width), number(frame.Height), measuredAt)
 	for _, n := range under {
 		out.WriteString(line(n) + "\n")
 	}
@@ -64,26 +71,33 @@ func (t tools) selection(context.Context, json.RawMessage) (string, error) {
 		return "", fmt.Errorf("%s: %w. Ask the user to click again", address, err)
 	}
 	report, _ := t.screen.Latest()
-	frame, measured := report.Frames[address.Frame.Name()]
+	frame, reported := report.Frames[address.Frame.Name()]
 	var out strings.Builder
 	fmt.Fprintf(&out, "address: %s\n", address)
 	if !t.screen.IsOpen() {
 		out.WriteString("no hunsu screen is open now. The user selected this earlier\n")
 	}
-	if !measured {
-		fmt.Fprintf(&out, "component: unknown\nfiles:\n- %s\nmeasured: unknown, %v\n", address.Frame.Path(), errNotMeasured)
+	if frame == nil {
+		reason := errNotDrawn
+		if !reported {
+			reason = errNotMeasured
+		}
+		fmt.Fprintf(&out, "component: unknown\nfiles:\n- %s\n%smeasured: unknown, %v\n", address.Frame.Path(), selectionProblems(report, address.Frame.Path()), reason)
 		return out.String(), nil
 	}
 	chain := componentsAround(address.Path, frame.Nodes)
 	fmt.Fprintf(&out, "components, outer to inner: %s\nfiles:\n", describe(chain))
+	named := []string{address.Frame.Path()}
 	for i, n := range slices.Backward(chain) {
 		role := "contains it"
 		if i == len(chain)-1 && draws(n, address.Path) {
 			role = "draws this element"
 		}
-		fmt.Fprintf(&out, "- components/%s.html (%s)\n", n.Component, role)
+		path := fmt.Sprintf("components/%s.html", n.Component)
+		named = append(named, path)
+		fmt.Fprintf(&out, "- %s (%s)\n", path, role)
 	}
-	fmt.Fprintf(&out, "- %s (places the instances and sets their attributes)\n", address.Frame.Path())
+	fmt.Fprintf(&out, "- %s (places the instances and sets their attributes)\n%s", address.Frame.Path(), selectionProblems(report, named...))
 	if len(chain) > 0 {
 		usage, err := t.usage(chain[len(chain)-1].Component, report)
 		if err != nil {
@@ -91,7 +105,7 @@ func (t tools) selection(context.Context, json.RawMessage) (string, error) {
 		}
 		out.WriteString(usage)
 	}
-	fmt.Fprintf(&out, "measured (path  x,y width×height  <component>  \"text\"  style):\n%s", t.staleness(report))
+	fmt.Fprintf(&out, "measured (path  x,y width×height  <component>  \"text\"  style; %s):\n%s", measuredAt, t.staleness(report))
 	at := slices.IndexFunc(frame.Nodes, func(n screen.Node) bool { return n.Path == address.Path })
 	switch {
 	case address.Path == "":
@@ -102,6 +116,15 @@ func (t tools) selection(context.Context, json.RawMessage) (string, error) {
 		out.WriteString(line(frame.Nodes[at]) + "\n")
 	}
 	return out.String(), nil
+}
+
+// selectionProblems 는 files 의 문제다. 겹친 이름처럼 주소가 사용자가 가리킨 것과 다른 요소를 가리키게 하는 문제가 있다.
+func selectionProblems(r screen.Report, files ...string) string {
+	list := problemList(r.Problems, files...)
+	if list == "" {
+		return ""
+	}
+	return "problems in these files:" + list + "\n"
 }
 
 func (t tools) checkFrame(a screen.Address) error {
@@ -142,23 +165,28 @@ func describe(chain []screen.Node) string {
 	return strings.Join(names, " > ")
 }
 
-// usage 는 component 가 그려진 프레임이다. 아직 재지 않은 프레임은 따로 알린다.
+// usage 는 component 가 그려진 프레임이다. 그리지 못한 프레임과 아직 재지 않은 프레임은 따로 알린다.
 func (t tools) usage(component string, r screen.Report) (string, error) {
 	idx, err := t.ws.Index()
 	if err != nil {
 		return "", err
 	}
-	var using, unknown []string
+	var using, failed, unknown []string
 	for _, name := range idx.Frames {
 		frame, ok := r.Frames[name]
 		switch {
 		case !ok:
 			unknown = append(unknown, name)
+		case frame == nil:
+			failed = append(failed, name)
 		case slices.ContainsFunc(frame.Nodes, func(n screen.Node) bool { return n.Component == component }):
 			using = append(using, name)
 		}
 	}
 	text := fmt.Sprintf("frames using %s: %s\n", component, strings.Join(using, ", "))
+	if len(failed) > 0 {
+		text += fmt.Sprintf("frames that could not be drawn: %s\n", strings.Join(failed, ", "))
+	}
 	if len(unknown) > 0 {
 		text += fmt.Sprintf("frames not measured yet: %s\n", strings.Join(unknown, ", "))
 	}

@@ -129,7 +129,8 @@ async function draw({ input, scroll }) {
 
 const handlers = {
   async [RENDER](message) {
-    let nodes = [];
+    // null 이면 그리지 못한 것이다.
+    let nodes = null;
     try {
       nodes = await draw(message);
     } catch (e) {

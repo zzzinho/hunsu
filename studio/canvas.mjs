@@ -73,18 +73,23 @@ function frameAttrs(frame) {
 
 async function drawFrame(name, frame) {
   const view = views.get(name);
-  if (!frame) return view.fail(frameFile(name), '프레임 파일을 읽지 못했다. 위의 문제 목록을 본다');
+  const fail = (message) => {
+    view.fail(frameFile(name), message);
+    unreported.add(name);
+  };
+  if (!frame) return fail('프레임 파일을 읽지 못했다. 위의 문제 목록을 본다');
   let info;
   try {
     info = frameInfo(frameAttrs(frame), name);
   } catch (e) {
-    view.fail(frameFile(name), e.message);
+    fail(e.message);
     projectProblems.push({ file: frameFile(name), message: e.message });
     return;
   }
   const input = renderInput(project, name);
   if (view.input && sameInput(view.input, input)) return;
-  if (await view.draw(info, input)) unreported.add(name);
+  await view.draw(info, input);
+  unreported.add(name);
 }
 
 const refresh = oneAtATime(async () => {
@@ -116,10 +121,11 @@ const refresh = oneAtATime(async () => {
 
 const unreported = new Set();
 
-const measured = ({ info, nodes }) => ({ width: info.width, height: info.height, nodes: nodes.map(({ parent, ...node }) => node) });
+// 그리지 못한 프레임은 null 이다. 화면에 남은 앞의 그림은 지금 파일의 것이 아니다.
+const measured = ({ drawn, info, nodes }) => (drawn ? { width: info.width, height: info.height, nodes: nodes.map(({ parent, ...node }) => node) } : null);
 
 const report = oneAtATime(async () => {
-  const names = [...unreported].filter((name) => views.get(name)?.info);
+  const names = [...unreported].filter((name) => views.has(name));
   unreported.clear();
   try {
     await postRender({ seq: drawnSeq, problems: allProblems(), frames: Object.fromEntries(names.map((name) => [name, measured(views.get(name))])) });
