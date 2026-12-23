@@ -1,5 +1,5 @@
 // 그린 프레임을 잰다. 무엇을 남길지는 node-logic.mjs 가 정한다.
-import { INHERITED_PROPERTIES, MEASURED_PROPERTIES, nodeText, relativeRect, unionRect, visibleStyle } from './node-logic.mjs';
+import { INHERITED_PROPERTIES, MEASURED_PROPERTIES, animationPhase, nodeText, relativeRect, unionRect, visibleStyle } from './node-logic.mjs';
 
 const SETTLE_LIMIT_MS = 2000;
 
@@ -17,12 +17,14 @@ export async function settled(frame) {
   ]);
 }
 
-// 끝이 있는 애니메이션은 끝난 모습으로, 되풀이하는 애니메이션은 없는 모습으로 잰다. 돌려주는 함수가 되돌린다.
+// 애니메이션을 잴 모습으로 옮긴다. 돌려주는 함수가 되돌린다.
 function holdAnimations(frame) {
   const roots = [document, ...elementsIn(frame).map((el) => el.shadowRoot).filter(Boolean)];
   const restores = roots.flatMap((root) => root.getAnimations()).map((animation) => {
     const { effect, currentTime, playState } = animation;
-    if (effect.getComputedTiming().endTime === Infinity) {
+    const phase = animationPhase({ playState, endTime: effect.getComputedTiming().endTime });
+    if (phase === 'now') return () => {};
+    if (phase === 'none') {
       animation.effect = null;
       return () => { animation.effect = effect; animation.currentTime = currentTime; };
     }
@@ -30,7 +32,6 @@ function holdAnimations(frame) {
     return () => {
       animation.currentTime = currentTime;
       if (playState === 'running') animation.play();
-      if (playState === 'paused') animation.pause();
     };
   });
   return () => restores.forEach((restore) => restore());

@@ -42,6 +42,12 @@ export function visibleStyle(own, inherited, hasText) {
   ]);
 }
 
+// 움직이는 요소를 어느 모습으로 재는가. 멈춘 것은 사용자가 보는 그대로 잰다.
+export function animationPhase({ playState, endTime }) {
+  if (playState === 'paused') return 'now';
+  return endTime === Infinity ? 'none' : 'end';
+}
+
 const round = (n) => Math.round(n * 10) / 10 + 0;
 
 export const relativeRect = (rect, origin) => [rect.x - origin.x, rect.y - origin.y, rect.width, rect.height].map(round);

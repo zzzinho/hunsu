@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nodeText, relativeRect, unionRect, visibleStyle } from './node-logic.mjs';
+import { animationPhase, nodeText, relativeRect, unionRect, visibleStyle } from './node-logic.mjs';
 
 async function table(t, rows, check) {
   for (const [name, ...args] of rows) await t.test(name, () => check(...args));
@@ -33,3 +33,10 @@ test('nodeText', (t) => table(t, [
   ['줄바꿈과 이어진 공백은 하나로 줄인다', ' 오늘\n  노을 ', '오늘 노을'],
   ['200자를 넘으면 글자를 쪼개지 않고 자른다', '🔥'.repeat(201), '🔥'.repeat(200)],
 ], (text, want) => assert.equal(nodeText(text), want)));
+
+test('animationPhase', (t) => table(t, [
+  ['끝이 있는 애니메이션은 끝난 모습으로 잰다', { playState: 'running', endTime: 300 }, 'end'],
+  ['되풀이하는 애니메이션은 없는 모습으로 잰다', { playState: 'running', endTime: Infinity }, 'none'],
+  ['멈춘 애니메이션은 지금 보이는 모습으로 잰다', { playState: 'paused', endTime: 1000 }, 'now'],
+  ['되풀이하다 멈춘 애니메이션도 지금 보이는 모습으로 잰다', { playState: 'paused', endTime: Infinity }, 'now'],
+], (animation, want) => assert.equal(animationPhase(animation), want)));
