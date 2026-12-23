@@ -84,7 +84,7 @@ func (l *Log) seq() int {
 func (l *Log) Recent(n int) (changes []Change, undoable int) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	changes = slices.Clone(l.changes[max(0, len(l.changes)-n):])
+	changes = append([]Change{}, l.changes[max(0, len(l.changes)-n):]...)
 	slices.Reverse(changes)
 	return changes, l.undoable()
 }
