@@ -49,6 +49,11 @@ function componentRows({ name, file, frames }, goTo) {
 
 const TALK = '에이전트에게 “이거 더 크게”처럼 말하면';
 
+// 이 화면의 그림에 아직 없거나 그리지 못한 요소다. 에이전트가 받는 선택은 그대로다.
+export function showUnmeasured(root, address) {
+  root.replaceChildren(addressRow(address), h('p', { className: 'hint', textContent: '이 요소가 있는 프레임을 아직 그리지 못했다. 에이전트는 이 주소를 받는다.' }));
+}
+
 // on = { select(path), goTo(frame) }. detail 이 null 이면 무엇을 하면 되는지 알린다.
 export function showSelection(root, detail, on) {
   if (!detail) {

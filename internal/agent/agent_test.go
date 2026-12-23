@@ -130,6 +130,7 @@ func TestSelection(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := open(t, project)
+			defer p.screen.Connect().Close()
 			p.draw(t, tt.frames)
 			p.change(t, tt.seq)
 			if tt.selected != "" {
@@ -137,11 +138,42 @@ func TestSelection(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				p.screen.Select(a)
+				p.screen.Select(&a)
 			}
 			got, err := p.call(t, "selection", `{}`)
 			if got != tt.want || message(err) != tt.wantErr {
 				t.Errorf("selection = %q, %q\nwant %q, %q", got, message(err), tt.want, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestSelection_열린_화면이_없으면_앞서_고른_것이라고_한다(t *testing.T) {
+	const earlier = "no hunsu screen is open now. The user selected this earlier\n"
+	tests := []struct {
+		name string
+		open bool
+		want bool
+	}{
+		{"화면이 열려 있으면 말하지 않는다", true, false},
+		{"화면이 모두 닫혔으면 말한다", false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := open(t, project)
+			a, err := screen.ParseAddress("home:post")
+			if err != nil {
+				t.Fatal(err)
+			}
+			p.screen.Select(&a)
+			c := p.screen.Connect()
+			defer c.Close()
+			if !tt.open {
+				c.Close()
+			}
+			got, err := p.call(t, "selection", `{}`)
+			if err != nil || strings.Contains(got, earlier) != tt.want {
+				t.Errorf("selection = %q, %v; want %q 포함 %v", got, err, earlier, tt.want)
 			}
 		})
 	}
@@ -275,9 +307,9 @@ func TestApply_화면이_그린_뒤의_문제를_함께_답한다(t *testing.T) 
 				<-c.Changes()
 				if tt.draws {
 					go func() {
-						seq := <-c.Changes()
+						now := <-c.Changes()
 						time.Sleep(time.Second)
-						p.screen.Report(screen.Report{Seq: seq, Problems: tt.problems}, nil)
+						p.screen.Report(screen.Report{Seq: now.Seq, Problems: tt.problems}, nil)
 					}()
 				}
 				start := time.Now()

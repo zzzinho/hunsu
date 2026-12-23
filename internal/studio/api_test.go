@@ -80,6 +80,8 @@ func TestWrite(t *testing.T) {
 	}{
 		{"화면에서 가리킨 요소를 받는다", "PUT /api/selection", page, json, `{"address": "home:post#chip"}`, 204, "", state{Selection: "home:post#chip", Seq: 1}},
 		{"빈 주소는 선택을 푼다", "PUT /api/selection", page, json, `{"address": ""}`, 204, "", state{Seq: 1}},
+		{"사라진 요소의 선택은 was 가 지금 선택일 때 푼다", "PUT /api/selection", page, json, `{"address": "", "was": "home:old"}`, 204, "", state{Seq: 1}},
+		{"was 가 지금 선택이 아니면 다른 화면이 고른 것을 그대로 둔다", "PUT /api/selection", page, json, `{"address": "", "was": "home:gone"}`, 204, "", before},
 		{"화면이 그린 결과를 받고 프로젝트에 없는 프레임은 버린다", "POST /api/render", page, json, report, 204, "", state{Selection: "home:old", Report: drawn, Seq: 1}},
 		{"가장 최근의 수정을 되돌리고 새 seq 를 준다", "POST /api/undo", page, json, `{"seq": 1}`, 200, `{"seq":2}`, state{Selection: "home:old", Seq: 2}},
 		{"게이트웨이가 TLS 를 끝낸 https 화면의 쓰기를 받는다", "PUT /api/selection", "https://127.0.0.1:7790", json, `{"address": ""}`, 204, "", state{Seq: 1}},
@@ -104,7 +106,7 @@ func TestWrite(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			o.Screen.Select(old)
+			o.Screen.Select(&old)
 
 			method, path, _ := strings.Cut(tt.request, " ")
 			rec := send(o, method, path, tt.origin, tt.kind, tt.body)
@@ -177,9 +179,11 @@ func TestEvents(t *testing.T) {
 				t.Errorf("%s = %q, want %q", what, got, want)
 			}
 		}
-		event("연결하자마자 온 것", "event: change\ndata: {\"seq\":0}\n\n")
+		event("연결하자마자 온 것", "event: change\ndata: {\"seq\":0,\"selection\":\"\"}\n\n")
 		change(t, o, "키운다")
-		event("바뀐 뒤에 온 것", "event: change\ndata: {\"seq\":1}\n\n")
+		event("바뀐 뒤에 온 것", "event: change\ndata: {\"seq\":1,\"selection\":\"\"}\n\n")
+		send(o, "PUT", "/api/selection", page, "application/json", `{"address": "home:post#chip"}`)
+		event("다른 화면이 요소를 가리킨 뒤에 온 것", "event: change\ndata: {\"seq\":1,\"selection\":\"home:post#chip\"}\n\n")
 		start := time.Now()
 		event("바뀌지 않을 때 온 것", ": keep\n\n")
 		if waited := time.Since(start); waited != 25*time.Second {

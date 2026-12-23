@@ -9,7 +9,7 @@ async function request(path, options) {
 
 const send = (method, path, body) => request(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-export const putSelection = (address) => send('PUT', '/api/selection', { address });
+export const putSelection = (request) => send('PUT', '/api/selection', request);
 export const postRender = (report) => send('POST', '/api/render', report);
 export const postUndo = (seq) => send('POST', '/api/undo', { seq });
 export const getChanges = async () => (await request('/api/changes')).json();
@@ -18,7 +18,7 @@ export const getIndex = async () => (await request('/api/index')).json();
 export const getProjectFile = async (path) => (await request('/project/' + path)).text();
 
 // EventSource 는 서버가 오류로 답하면 다시 잇지 않는다. 그때는 새로 연다.
-// changed(seq, reconnected) 의 reconnected 는 끊겼다가 처음 받은 것인지다.
+// changed({ seq, selection }, reconnected) 의 reconnected 는 끊겼다가 처음 받은 것인지다.
 export function watchChanges({ changed, lost }) {
   let broken = false;
   const open = () => {
@@ -26,7 +26,7 @@ export function watchChanges({ changed, lost }) {
     events.addEventListener('change', (e) => {
       const reconnected = broken;
       broken = false;
-      changed(JSON.parse(e.data).seq, reconnected);
+      changed(JSON.parse(e.data), reconnected);
     });
     events.addEventListener('error', () => {
       broken = true;

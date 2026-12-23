@@ -22,8 +22,10 @@ type undoRequest struct {
 	Seq int `json:"seq"`
 }
 
+// selectRequest 의 Was 가 있으면 지금 선택이 그것일 때만 바꾼다.
 type selectRequest struct {
-	Address string `json:"address"`
+	Address string  `json:"address"`
+	Was     *string `json:"was"`
 }
 
 // write 는 이 서버의 화면이 보낸 JSON 만 읽어 do 에 넘긴다.
@@ -76,17 +78,20 @@ func undo(log *changes.Log, w http.ResponseWriter, in undoRequest) {
 }
 
 func selection(s *screen.Screen, w http.ResponseWriter, in selectRequest) {
-	if in.Address == "" {
-		s.Deselect()
-		w.WriteHeader(http.StatusNoContent)
-		return
+	var to *screen.Address
+	if in.Address != "" {
+		address, err := screen.ParseAddress(in.Address)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		to = &address
 	}
-	address, err := screen.ParseAddress(in.Address)
-	if err != nil {
-		fail(w, err)
-		return
+	if in.Was != nil {
+		s.SelectFrom(*in.Was, to)
+	} else {
+		s.Select(to)
 	}
-	s.Select(address)
 	w.WriteHeader(http.StatusNoContent)
 }
 

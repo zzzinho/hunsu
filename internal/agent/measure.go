@@ -67,6 +67,9 @@ func (t tools) selection(context.Context, json.RawMessage) (string, error) {
 	frame, measured := report.Frames[address.Frame.Name()]
 	var out strings.Builder
 	fmt.Fprintf(&out, "address: %s\n", address)
+	if !t.screen.IsOpen() {
+		out.WriteString("no hunsu screen is open now. The user selected this earlier\n")
+	}
 	if !measured {
 		fmt.Fprintf(&out, "component: unknown\nfiles:\n- %s\nmeasured: unknown, %v\n", address.Frame.Path(), errNotMeasured)
 		return out.String(), nil
