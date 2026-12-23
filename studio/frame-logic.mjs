@@ -1,5 +1,8 @@
 // 프레임 렌더러의 판단. DOM 을 쓰지 않는다.
 
+// 도구 화면을 안에 띄우거나, 문서를 옮기거나, 밖의 것을 불러오는 태그. 그리기 전에 지운다. srcdoc 은 CSP 의 frame-src 가 막지 못한다.
+export const REMOVED_TAGS = ['script', 'iframe', 'frame', 'object', 'embed', 'meta', 'base', 'link'];
+
 export function parseMeta(text) {
   if (text == null) return { states: [], props: {} };
   let meta;

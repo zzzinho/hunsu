@@ -30,7 +30,7 @@ function notice(job, text) {
 // ── 문제
 
 // 형식 검사와 그 컴포넌트를 쓰는 프레임마다 같은 문제를 알릴 수 있다.
-const allProblems = () => distinctProblems([...projectProblems, ...[...views.values()].flatMap((v) => v.problems)]);
+const allProblems = () => distinctProblems([...projectProblems, ...[...views.values()].flatMap((v) => v.problems)], location.href);
 
 function showProblems() {
   const problems = allProblems();

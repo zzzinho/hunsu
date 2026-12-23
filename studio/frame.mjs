@@ -1,7 +1,7 @@
 // 프레임 하나를 그리는 렌더러. 캔버스가 프레임마다 iframe 으로 이 문서를 연다. 주고받는 것은 contract.mjs 에 있다.
 import { indexAddresses } from './address.mjs';
 import { CLEAR, HOVER, MARK, MARKED, PICK, PROBLEMS, READY, RENDER, RENDERED, SCROLLED, componentFile } from './contract.mjs';
-import { nestingCycle, propStyles, violationMessage } from './frame-logic.mjs';
+import { REMOVED_TAGS, nestingCycle, propStyles, violationMessage } from './frame-logic.mjs';
 import { measure, rectOf, settled } from './measure.mjs';
 import { watchPointer } from './pointer.mjs';
 import { parseComponent, parseFrame } from './source.mjs';
@@ -11,20 +11,22 @@ const send = (message) => parent.postMessage(message, location.origin);
 let frameFile = '';
 // 그리기를 마칠 때까지 모아 RENDERED 로 보내고, 그 뒤에 찾은 문제는 바로 PROBLEMS 로 보낸다.
 let unsent = [];
-function report(file, message) {
-  if (unsent) unsent.push({ file, message });
-  else send({ type: PROBLEMS, problems: [{ file, message }] });
+function report(file, message, more = {}) {
+  const problem = { file, message, ...more };
+  if (unsent) unsent.push(problem);
+  else send({ type: PROBLEMS, problems: [problem] });
 }
 
 addEventListener('error', (e) => report(frameFile, e.message));
 addEventListener('unhandledrejection', (e) => report(frameFile, String(e.reason?.message ?? e.reason)));
-document.addEventListener('securitypolicyviolation', (e) => report(frameFile, violationMessage(e)));
+document.addEventListener('securitypolicyviolation', (e) => report(frameFile, violationMessage(e), { blocked: e.blockedURI }));
 
 const BASE_CSS = '*, *::before, *::after { box-sizing: border-box; }\n';
 
-// CSP 가 스크립트를 막지만, 막힌 스크립트도 문서에 남지 않게 지운다. 있다는 것은 캔버스의 형식 검사가 알린다.
-function withoutScripts(root) {
-  root.querySelectorAll('script').forEach((s) => s.remove());
+// 있다는 것은 캔버스의 형식 검사가 알린다. 템플릿 안의 템플릿은 querySelectorAll 이 보지 않는다.
+function withoutRemoved(root) {
+  root.querySelectorAll(REMOVED_TAGS.join()).forEach((el) => el.remove());
+  root.querySelectorAll('template').forEach((template) => withoutRemoved(template.content));
   return root;
 }
 
@@ -38,7 +40,7 @@ function mount(el, def) {
   const cycle = nestingCycle(el.localName, hostTags(el));
   if (cycle) throw new Error(`자기 자신을 담는다 (${cycle.join(' → ')})`);
   const root = el.attachShadow({ mode: 'open' });
-  root.append(Object.assign(document.createElement('style'), { textContent: BASE_CSS + def.css }), withoutScripts(document.importNode(def.template, true)));
+  root.append(Object.assign(document.createElement('style'), { textContent: BASE_CSS + def.css }), withoutRemoved(document.importNode(def.template, true)));
   const attrs = Object.fromEntries([...el.attributes].map((a) => [a.name, a.value]));
   for (const [name, value] of Object.entries(propStyles(def.props, attrs))) {
     if (value == null) el.style.removeProperty(name);
@@ -76,7 +78,7 @@ function render({ frame: { file, src }, tokens, components }) {
       report(componentFile(component.name), e.message);
     }
   }
-  const frame = withoutScripts(document.importNode(parseFrame(src), true));
+  const frame = withoutRemoved(document.importNode(parseFrame(src).frame, true));
   document.body.append(frame);
   return frame;
 }

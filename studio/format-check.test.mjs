@@ -9,7 +9,7 @@ async function table(t, rows, check) {
 const el = (tag, attrs = {}, children = [], text = '') => ({ tag, attrs, children, text });
 const chip = { states: ['idle', 'mine'], props: { size: 'px' }, css: '', tree: el('template', {}, [el('slot', { name: 'icon' })]) };
 const label = { states: [], props: {}, css: '', tree: el('template', {}, [el('slot')]) };
-const frame = (...children) => ({ frames: new Map([['home', el('hunsu-frame', {}, children)]]) });
+const frame = (...children) => ({ frames: new Map([['home', { tree: el('hunsu-frame', {}, children) }]]) });
 const component = (over) => ({ components: new Map([['x-chip', chip], ['x-label', label], ['x-new', { ...label, ...over }]]) });
 
 test('checkFormat', (t) => table(t, [
@@ -51,8 +51,20 @@ test('checkFormat', (t) => table(t, [
     ['components/x-new.html: data-node "a/b" 는 주소가 될 수 없다. 영문자·숫자·_·- 로 64자까지 쓴다',
       'frames/home.html: data-i "내 칩" 는 주소가 될 수 없다. 영문자·숫자·_·- 로 64자까지 쓴다']],
   ['스크립트는 실행하지 않는다고 알린다', frame(el('script'), el('div', {}, [el('script')])), ['frames/home.html: 스크립트는 실행하지 않는다 (<script> 2개). 지운다']],
+  ['도구 화면을 띄우거나 문서를 바꾸는 태그는 그리지 않는다고 알린다', component({ tree: el('template', {}, [el('iframe', { src: '/' }), el('meta', {}), el('div', {}, [el('iframe')])]) }),
+    ['components/x-new.html: <iframe> 은 그리지 않는다 (2개). 지운다', 'components/x-new.html: <meta> 은 그리지 않는다 (1개). 지운다']],
   ['이벤트 핸들러와 javascript: 주소도 실행하지 않는다고 알린다', frame(el('b', { 'data-i': 'a', onclick: 'x()', online: '' }), el('a', { href: ' JavaScript:x()' })),
     ['frames/home.html: <b data-i="a"> 의 onclick 속성은 실행하지 않는다. 지운다', 'frames/home.html: <a> 의 href 속성은 실행하지 않는다. 지운다']],
+  ['불러오지 않는 자원은 주소와 함께 한 번만 알린다', { tokens: ':root { --bg: url(bg.png); }', ...component({ css: '.a { background: url("https://x.test/a.png"); } .b { background: url(https://x.test/a.png); }' }), ...frame(el('img', { src: 'images/a.png' })) },
+    ['tokens.css: 자원 bg.png 를 불러오지 않는다. 그림은 인라인 SVG 나 data: 로 넣는다', 'components/x-new.html: 자원 https://x.test/a.png 를 불러오지 않는다. 그림은 인라인 SVG 나 data: 로 넣는다',
+      'frames/home.html: 자원 images/a.png 를 불러오지 않는다. 그림은 인라인 SVG 나 data: 로 넣는다']],
+  ['하나만 읽는 태그가 여럿이면 나머지는 버린다고 알린다', { ...component({ counts: { template: 1, style: 2 } }), frames: new Map([['home', { tree: el('hunsu-frame'), counts: { 'hunsu-frame': 3 } }]]) },
+    ['components/x-new.html: <style> 이 2개다. 첫 번째만 쓰므로 하나로 합친다', 'frames/home.html: <hunsu-frame> 이 3개다. 첫 번째만 쓰므로 하나로 합친다']],
+  ['닫지 않은 중괄호를 알린다', { tokens: ':root { --a: 1px;', ...component({ css: ':host { color: red; .a { top: 0; }' }) },
+    ['tokens.css: 스타일의 중괄호가 맞지 않는다. 닫지 않은 { 가 1개다', 'components/x-new.html: 스타일의 중괄호가 맞지 않는다. 닫지 않은 { 가 1개다']],
+  ['짝이 없는 닫는 중괄호는 뒤에 여는 것이 있어도 알린다', component({ css: '.a } .b {' }),
+    ['components/x-new.html: 스타일의 중괄호가 맞지 않는다. 닫지 않은 { 가 1개, 짝이 없는 } 가 1개다']],
+  ['주석과 글 안의 중괄호는 세지 않는다', component({ css: '/* } */ .a::before { content: "}"; }' }), []],
   ['없는 컴포넌트는 그 태그를 쓴 파일의 문제로 한 번만 알린다', { ...component({ tree: el('template', {}, [el('x-none'), el('x-none')]) }), ...frame(el('x-new')) },
     ['components/x-new.html: 정의되지 않은 컴포넌트 <x-none>. components/x-none.html 을 만들거나 이름을 고친다']],
   ['파일은 있지만 읽지 못한 컴포넌트를 쓰는 곳은 검사하지 않는다', { unreadable: ['x-broken'], ...frame(el('x-broken', { state: 'on' }, [el('b')])) }, []],

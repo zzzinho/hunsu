@@ -57,7 +57,7 @@ Custom properties on `:root`. Components use them with `var(--name)`. Other rule
 
 ## Not allowed
 
-Scripts, event handlers, external URLs. Use inline SVG or `data:` images.
+Scripts, event handlers, `<iframe>`, `<link>`, resource URLs. Use inline SVG or `data:` images.
 
 ## Base CSS
 

@@ -15,7 +15,8 @@
 //   RenderInput  = { frame: { file, src }, tokens: string, components: [{ name, src }] }   components 는 그 프레임이 쓰는 것뿐이다
 //   RenderOutput = { problems: [Problem], nodes: [Node] }
 //   Node         = 서버에 알리는 node(path, component, rect, text, style, hidden)에 parent(이름 있는 부모의 path)를 더한 것
-//   Problem      = { file, message }   file 은 문제가 난 프로젝트 파일의 경로다 (frames/home.html)
+//   Problem      = { file, message, blocked? }   file 은 문제가 난 프로젝트 파일의 경로다 (frames/home.html)
+//                  blocked 는 브라우저가 CSP 로 막은 주소다. 형식 검사가 이미 찾은 것인지 견준다
 //   Scroll       = { path, left, top }
 //   rect         = [x, y, 너비, 높이]   프레임의 왼쪽 위 기준, 축소하기 전의 CSS px
 //   path         = 주소에서 "<프레임>:" 을 뺀 것. 프레임 자체는 ''

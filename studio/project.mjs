@@ -38,7 +38,7 @@ export async function readProject() {
     tokens,
     components: parsedComponents,
     unreadable: index.components.filter((name) => !parsedComponents.has(name)),
-    frames: new Map([...parsedFrames].map(([name, frame]) => [name, treeOf(frame)])),
+    frames: new Map([...parsedFrames].map(([name, { frame, counts }]) => [name, { tree: treeOf(frame), counts }])),
   }));
-  return { seq: index.seq, project: { tokens, components, frames }, frames: parsedFrames, problems };
+  return { seq: index.seq, project: { tokens, components, frames }, frames: new Map([...parsedFrames].map(([name, { frame }]) => [name, frame])), problems };
 }

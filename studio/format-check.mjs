@@ -1,12 +1,18 @@
 // 프로젝트 파일이 형식에 맞는가. 틀리면 조용히 다르게 그려지는 것을 찾는다. DOM 을 쓰지 않는다.
 //
-//   project   = { tokens: css, components: Map<이름, Component>, unreadable: [이름], frames: Map<이름, Node> }
+//   project   = { tokens: css, components: Map<이름, Component>, unreadable: [이름], frames: Map<이름, Frame> }
 //   unreadable 은 파일은 있지만 읽지 못한 컴포넌트다. 그 까닭은 읽은 쪽이 따로 알린다.
-//   Component = { states: [이름], props: { 이름: 단위 }, css, tree: Node }
+//   Component = { states: [이름], props: { 이름: 단위 }, css, tree: Node, counts }
+//   Frame     = { tree: Node, counts }
+//   counts    = { 하나만 읽는 태그: 파일에 있는 수 }
 //   Node      = { tag, attrs: { 이름: 값 }, children: [Node], text: 바로 아래의 글 }
 import { isName } from './address.mjs';
 import { componentFile, frameFile } from './contract.mjs';
+import { unmatchedBraces } from './css-logic.mjs';
+import { REMOVED_TAGS } from './frame-logic.mjs';
+import { resourceAddresses } from './resource-logic.mjs';
 
+const NO_TREE = { tag: 'template', attrs: {}, children: [], text: '' };
 const walk = (node) => [node, ...node.children.flatMap(walk)];
 
 function label({ tag, attrs }) {
@@ -19,6 +25,9 @@ function counts(values) {
   for (const v of values) n.set(v, (n.get(v) ?? 0) + 1);
   return [...n].filter(([, count]) => count > 1);
 }
+
+// data: 주소는 아주 길 수 있다.
+const shorten = (text) => (text.length > 120 ? `${text.slice(0, 120)}…` : text);
 
 const withoutComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 const definedTokens = (css) => [...withoutComments(css).matchAll(/(?:^|[{};\s])(--[^\s:;{}()]+)\s*:/g)].map((m) => m[1]);
@@ -88,9 +97,29 @@ function repeatedInstances({ tree }) {
 const repeatedNodes = ({ tree }) => counts(walk(tree).map((n) => n.attrs['data-node']).filter(isName))
   .map(([name, n]) => `data-node "${name}" 가 ${n}개다. 컴포넌트 안에서 서로 다른 이름을 준다`);
 
-function scripts({ tree }) {
-  const n = walk(tree).filter((node) => node.tag === 'script').length;
-  return n ? [`스크립트는 실행하지 않는다 (<script> ${n}개). 지운다`] : [];
+// blocks 는 브라우저가 같은 일을 막았을 때 알리는 주소다. canvas-logic.mjs 가 그 알림을 거른다.
+const INLINE_SCRIPT = 'inline:';
+
+function removedTags({ tree }) {
+  const tags = walk(tree).map((node) => node.tag);
+  return REMOVED_TAGS.map((tag) => [tag, tags.filter((t) => t === tag).length]).filter(([, n]) => n)
+    .map(([tag, n]) => (tag === 'script'
+      ? { message: `스크립트는 실행하지 않는다 (<script> ${n}개). 지운다`, blocks: INLINE_SCRIPT }
+      : `<${tag}> 은 그리지 않는다 (${n}개). 지운다`));
+}
+
+const resources = (source) => resourceAddresses(source)
+  .map((address) => ({ message: `자원 ${shorten(address)} 를 불러오지 않는다. 그림은 인라인 SVG 나 data: 로 넣는다`, blocks: address }));
+
+const repeatedParts = ({ counts = {} }) => Object.entries(counts).filter(([, n]) => n > 1)
+  .map(([tag, n]) => `<${tag}> 이 ${n}개다. 첫 번째만 쓰므로 하나로 합친다`);
+
+function brokenBraces({ css = '', tree }) {
+  return [css, ...walk(tree).filter((n) => n.tag === 'style').map((n) => n.text)].flatMap((sheet) => {
+    const { unclosed, stray } = unmatchedBraces(sheet);
+    const found = [unclosed && `닫지 않은 { 가 ${unclosed}개`, stray && `짝이 없는 } 가 ${stray}개`].filter(Boolean);
+    return found.length ? [`스타일의 중괄호가 맞지 않는다. ${found.join(', ')}다`] : [];
+  });
 }
 
 // on 으로 시작하는 속성이 모두 핸들러는 아니다 (online).
@@ -98,7 +127,7 @@ const HANDLER = /^on(abort|animation|before|blur|change|click|context|dbl|drag|d
 
 const scriptAttributes = ({ tree }) => walk(tree).flatMap((node) => Object.entries(node.attrs)
   .filter(([name, value]) => HANDLER.test(name) || /^\s*javascript:/i.test(value))
-  .map(([name]) => `${label(node)} 의 ${name} 속성은 실행하지 않는다. 지운다`));
+  .map(([name]) => ({ message: `${label(node)} 의 ${name} 속성은 실행하지 않는다. 지운다`, blocks: INLINE_SCRIPT })));
 
 // custom element 이름에는 - 가 있고, HTML 의 내장 태그에는 없다. hunsu-frame 은 도구가 정의한다.
 function undefinedComponents({ tree }, { components, unreadable }) {
@@ -107,9 +136,12 @@ function undefinedComponents({ tree }, { components, unreadable }) {
     .map((tag) => `정의되지 않은 컴포넌트 <${tag}>. ${componentFile(tag)} 을 만들거나 이름을 고친다`);
 }
 
-// 검사 하나는 (파일의 내용, 프로젝트) 를 받아 문제의 설명을 돌려준다.
+// 검사 하나는 (파일의 내용, 프로젝트) 를 받아 문제의 설명이나 { message, blocks } 를 돌려준다.
+const STYLE = [brokenBraces, resources];
 const SHARED = [
-  scripts,
+  repeatedParts,
+  ...STYLE,
+  removedTags,
   scriptAttributes,
   undefinedComponents,
   undeclaredStates,
@@ -120,10 +152,12 @@ const COMPONENT = [...SHARED, undeclaredStateSelectors, invalidNames('data-node'
 const FRAME = [...SHARED, invalidNames('data-i'), repeatedInstances];
 
 export function checkFormat(project) {
-  const run = (checks, file, source) => checks.flatMap((check) => check(source, project)).map((message) => ({ file, message }));
+  const run = (checks, file, source) => checks.flatMap((check) => check(source, project))
+    .map((found) => ({ file, ...(typeof found === 'string' ? { message: found } : found) }));
   return [
+    ...run(STYLE, 'tokens.css', { css: project.tokens, tree: NO_TREE }),
     ...undefinedTokens(project.tokens, []).map((message) => ({ file: 'tokens.css', message })),
     ...[...project.components].flatMap(([name, component]) => run(COMPONENT, componentFile(name), component)),
-    ...[...project.frames].flatMap(([name, tree]) => run(FRAME, frameFile(name), { tree })),
+    ...[...project.frames].flatMap(([name, frame]) => run(FRAME, frameFile(name), frame)),
   ];
 }
