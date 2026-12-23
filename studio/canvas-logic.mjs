@@ -19,7 +19,25 @@ export function frameInfo({ name, width, height }, file) {
   return { label: `${name || file} · ${w}×${h}`, width: w, height: h };
 }
 
-// 렌더러마다 모든 컴포넌트를 등록하므로 같은 컴포넌트 문제가 프레임 수만큼 온다.
-export function problemLines(problems) {
-  return [...new Set(problems.map(({ file, message }) => `${file}: ${message}`))];
+export function distinctProblems(problems) {
+  return [...new Map(problems.map((p) => [`${p.file}: ${p.message}`, p])).values()];
+}
+
+// 되풀이해 부를 수 있는 일을 한 번에 하나만 한다. 하는 동안 온 요청은 끝난 뒤 한 번으로 합친다.
+export function oneAtATime(run) {
+  let wanted = false;
+  let running = false;
+  return async () => {
+    wanted = true;
+    if (running) return;
+    running = true;
+    try {
+      while (wanted) {
+        wanted = false;
+        await run();
+      }
+    } finally {
+      running = false;
+    }
+  };
 }
